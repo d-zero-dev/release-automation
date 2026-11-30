@@ -42,7 +42,7 @@ yarn add -D @d-zero/release-automation@<version>
 | `lines-check`                                                  | CI                       | Renovate・ワークフロー・`SECURITY.md`・pre-commit が系列と一致するか検査する |
 | `guard`                                                        | pre-commit               | 系列のブランチと`main`への直接コミットを拒否する                             |
 | `commit-check --base <branch>`                                 | PR の CI                 | マージ先の系列が受け付けない破壊的変更を拒否する                             |
-| `release-pr [--line] [--manual] [--promote] [--dry-run]`       | 定期実行・手動           | 各系列の Release PR を作成・更新・差し替えする                               |
+| `release-pr [--line] [--manual] [--promote] [--dry-run]`       | 定期実行・手動           | 各系列の Release PR を作成・更新・差し替え、共同開発は auto-merge を有効化   |
 | `verify-release-pr --pr <n>`                                   | `pull_request_target`    | Release PR が自動生成されたものか検証する                                    |
 | `publish [--dry-run]`                                          | 公開ブランチへの push    | Release PR のマージを公開し、`dev`へ反映する                                 |
 | `nightly-dispatch [--force]`                                   | 定期実行                 | 各系列の Full CI を起動する（同じコミットの成功は再利用）                    |
