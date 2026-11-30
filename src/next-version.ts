@@ -50,9 +50,10 @@ export type NextVersionResult =
 /**
  * Decides the next version of a line.
  *
- * - A prerelease stays in its stage and takes the next number. Moving to the
- *   next stage (alpha → beta → rc → stable) happens only when `promote`
- *   names that stage.
+ * - A prerelease stays in its stage and takes the next number. Moving to a
+ *   later stage (alpha → beta → rc → stable) happens only when `promote`
+ *   names that stage. A stage may be skipped (alpha → stable); going back to
+ *   an earlier stage or staying in the same one is refused.
  * - A stable version takes a major bump for a breaking change (a minor bump
  *   in major 0), a minor bump for a feature, and a patch bump otherwise.
  * - A version above the major of the line is refused: whether to start a
@@ -79,11 +80,12 @@ export function nextVersion(input: NextVersionInput): NextVersionResult {
 			input.promote === 'stable'
 				? PRERELEASE_IDS.length
 				: PRERELEASE_IDS.indexOf(input.promote);
-		if (to !== from + 1) {
+		if (to <= from) {
+			const later = [...PRERELEASE_IDS.slice(from + 1), 'stable'];
 			return {
 				ok: false,
 				reason: 'invalid-promotion',
-				message: `${input.current} can move to ${PRERELEASE_IDS[from + 1] ?? 'stable'} only, not ${input.promote}`,
+				message: `${input.current} can move to ${later.join(', ')} only, not ${input.promote}`,
 			};
 		}
 		return ok({

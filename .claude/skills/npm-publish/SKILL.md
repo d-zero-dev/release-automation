@@ -34,7 +34,7 @@ gh issue list --repo d-zero-dev/release-automation --label release-blocker --sta
 gh workflow run release-pr.yml --repo d-zero-dev/release-automation -f line=<branch> -f promote=none
 ```
 
-- 昇格（alpha→beta、beta→rc、rc→正式版）は`promote`に`beta`・`rc`・`stable`を指定する。ユーザーが明示したときだけ
+- 昇格（alpha→beta、beta→rc、rc→正式版）は`promote`に`beta`・`rc`・`stable`を指定する。ユーザーが明示したときだけ。途中の段階を飛ばせる（alpha→正式版など）。戻ることと、同じ段階への昇格はできない
 - 次のメジャーの正式版は、`major-rotation`スキルで次メジャー系列を`dev`に入れた後に、`dev`の Release PR を`promote=stable`で作る
 
 # 3. Release PR の確認
