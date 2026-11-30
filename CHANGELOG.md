@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-11-30)
+
+- fix: allow a promotion to skip stages (f57679b)
+
 ## 0.1.0 (2026-11-28)
 
 - fix: make publish safe to run again and wait longer for the registry (3cc2fb6)
