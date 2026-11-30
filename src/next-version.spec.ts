@@ -62,8 +62,9 @@ describe('nextVersion', () => {
 	});
 
 	test.each([
-		['2.0.0-alpha.3', 'rc'],
-		['2.0.0-alpha.3', 'stable'],
+		// Behavior change: a stage may be skipped, so these two rows moved to the table below
+		// ['2.0.0-alpha.3', 'rc'], // previous
+		// ['2.0.0-alpha.3', 'stable'], // previous
 		['2.0.0-rc.1', 'beta'],
 		['2.0.0', 'stable'],
 	] as const)('%s cannot be promoted to %s', (current, promote) => {
@@ -71,6 +72,28 @@ describe('nextVersion', () => {
 			ok: false,
 			reason: 'invalid-promotion',
 		});
+	});
+
+	test.each([
+		['2.0.0-alpha.3', 'rc', '2.0.0-rc.0'],
+		['2.0.0-alpha.3', 'stable', '2.0.0'],
+		['2.0.0-beta.3', 'stable', '2.0.0'],
+	] as const)('%s skips ahead to %s: %s', (current, promote, expected) => {
+		expect(nextVersion({ current, commits: [], promote, lineMajor: 2 })).toEqual({
+			ok: true,
+			version: expected,
+		});
+	});
+
+	test('a prerelease cannot be promoted to the stage it is already in', () => {
+		expect(
+			nextVersion({
+				current: '2.0.0-beta.3',
+				commits: [],
+				promote: 'beta',
+				lineMajor: 2,
+			}),
+		).toMatchObject({ ok: false, reason: 'invalid-promotion' });
 	});
 
 	test('commits that do not reach users release nothing', () => {
