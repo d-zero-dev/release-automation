@@ -5,6 +5,7 @@ import type { Promotion } from '../next-version.js';
 import type { OpenReleasePr } from '../release-pr-decision.js';
 import type { PublishMode } from '../types.js';
 
+import { isCleanStatusRefusal, needsAutoMerge } from '../auto-merge.js';
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
 import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/repo.js';
@@ -35,6 +36,8 @@ interface PullRequest {
 	readonly body: string | null;
 	readonly state: string;
 	readonly merged_at: string | null;
+	/** `null` while auto-merge is not enabled. */
+	readonly auto_merge: object | null;
 	readonly labels: readonly { readonly name: string }[];
 	readonly base: { readonly ref: string };
 	readonly head: { readonly ref: string; readonly sha: string };
@@ -198,7 +201,31 @@ export async function releasePrCommand(options: {
 				linesFile?.securityBatchMinutes ?? DEFAULT_SECURITY_BATCH_MINUTES,
 		});
 		await summary(`${line.branch}: ${JSON.stringify(decision)}`);
-		if (options.dryRun || decision.action === 'none') {
+		if (options.dryRun) {
+			continue;
+		}
+
+		// Enabling auto-merge when the PR is opened can fail (GitHub refuses it
+		// while the PR can already be merged), and a run that finds the PR up to
+		// date does nothing else, so the PR is checked on every run.
+		if (
+			open !== null &&
+			decision.action !== 'replace' &&
+			needsAutoMerge({ collaborative, state: open.state, autoMerge: open.auto_merge })
+		) {
+			try {
+				await enableAutoMerge(gh, open.node_id);
+				await summary(`${line.branch}: enabled auto-merge on #${open.number}`);
+			} catch (error) {
+				if (!isCleanStatusRefusal(error)) {
+					throw error;
+				}
+				await summary(
+					`${line.branch}: auto-merge not enabled on #${open.number}: it can be merged already`,
+				);
+			}
+		}
+		if (decision.action === 'none') {
 			continue;
 		}
 
@@ -254,13 +281,22 @@ export async function releasePrCommand(options: {
 			labels: [RELEASE_LABEL],
 		});
 		if (collaborative) {
-			await gh.graphql(
-				'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE }) { clientMutationId } }',
-				{ id: pr.node_id },
-			);
+			await enableAutoMerge(gh, pr.node_id);
 		}
 		await summary(`${line.branch}: opened #${pr.number}`);
 	}
+}
+
+/**
+ * Enables auto-merge (merge commit) on a pull request.
+ * @param gh - The client
+ * @param nodeId - The GraphQL id of the pull request
+ */
+async function enableAutoMerge(gh: GitHub, nodeId: string): Promise<void> {
+	await gh.graphql(
+		'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE }) { clientMutationId } }',
+		{ id: nodeId },
+	);
 }
 
 /**
