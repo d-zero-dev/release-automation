@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-11-30)
+
+- fix: enable auto-merge on an open Release PR that has none (605bf00)
+
 ## 0.1.1 (2026-11-30)
 
 - fix: allow a promotion to skip stages (f57679b)
