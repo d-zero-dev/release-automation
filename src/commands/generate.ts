@@ -13,6 +13,7 @@ import { versionAt } from '../io/repo.js';
 import { nextVersion } from '../next-version.js';
 import { withLockfileStop } from '../rotation.js';
 import { formatDate } from '../support-end.js';
+import { withVersion } from '../with-version.js';
 
 /**
  * The result of generating a release commit.
@@ -29,7 +30,9 @@ export type Generated =
  * stable release of a major on the current line, the end of lock file
  * maintenance on the previous lines that turn security-only with it. Does not
  * commit. The same input gives the same tree, apart from the dates in the
- * changelog, so the verification can generate it again and compare.
+ * changelog, so the verification can generate it again and compare. In Lerna
+ * fixed mode the formatting of `lerna.json` stays as the repository has it
+ * (see {@link withVersion}).
  * @param input - The line and what to release
  * @param input.git - Git access to the checkout
  * @param input.mode - The publishing mode
@@ -85,18 +88,44 @@ export function generateRelease(input: {
 
 	if (mode === 'lerna-fixed') {
 		const prerelease = next.version.includes('-') ? ' --force-publish' : '';
+		// The lerna.json that `lerna version` writes is not used: it has its own
+		// formatting (two spaces, no final newline), and the bot's commit does not
+		// go through the formatter of the repository. The text from before the run
+		// gets the new version instead, and is made first so that a lerna.json that
+		// cannot take it stops the release before lerna changes anything.
+		const lernaPath = path.join(cwd, 'lerna.json');
+		let lernaJson: string;
+		try {
+			lernaJson = withVersion(
+				readFileSync(lernaPath, 'utf8'),
+				next.version,
+				'lerna.json',
+			);
+		} catch (error) {
+			return {
+				ok: false,
+				reason: error instanceof Error ? error.message : String(error),
+			};
+		}
 		runShell(
 			`yarn lerna version ${next.version} --conventional-commits --exact --no-git-tag-version --no-push --yes${prerelease}`,
 			cwd,
 		);
+		writeFileSync(lernaPath, lernaJson);
 		runShell('yarn install --mode=update-lockfile', cwd);
 	} else {
 		const manifestPath = path.join(cwd, 'package.json');
-		const manifest = readFileSync(manifestPath, 'utf8');
-		writeFileSync(
-			manifestPath,
-			manifest.replace(/("version"\s*:\s*")[^"]*(")/, `$1${next.version}$2`),
-		);
+		try {
+			writeFileSync(
+				manifestPath,
+				withVersion(readFileSync(manifestPath, 'utf8'), next.version, 'package.json'),
+			);
+		} catch (error) {
+			return {
+				ok: false,
+				reason: error instanceof Error ? error.message : String(error),
+			};
+		}
 		const changelogPath = path.join(cwd, 'CHANGELOG.md');
 		const counted = git
 			.messages(input.baseline, 'HEAD')
