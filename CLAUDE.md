@@ -33,7 +33,7 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 コードは3層に分かれている：
 
 - `src/*.ts` — 判定の純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`releaseContent`等）。すべてユニットテストがある
-- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストはない
+- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）だけにある
 - `src/io/` — git・GitHub API・npm registry とのやり取り
 
 ## コマンド
@@ -53,7 +53,7 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 
 ## 動作確認
 
-`src/commands/`と`src/io/`にはユニットテストがないので、変更したら実際のリポジトリで確かめる。オーケストレーションディレクトリの`repos/`にクローンされたリポジトリで、`git fetch --tags origin`の後に実行する：
+`src/commands/`と`src/io/`は、上の配線以外にユニットテストがないので、変更したら実際のリポジトリで確かめる。オーケストレーションディレクトリの`repos/`にクローンされたリポジトリで、`git fetch --tags origin`の後に実行する：
 
 - `node <このリポジトリ>/dist/cli.js classify` — 読み取りのみ
 - `node <このリポジトリ>/dist/cli.js lines-check` — 読み取りのみ
