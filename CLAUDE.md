@@ -33,7 +33,7 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 コードは3層に分かれている：
 
 - `src/*.ts` — 判定の純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`releaseContent`等）。すべてユニットテストがある
-- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）だけにある
+- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）と、リリースの生成が書くファイルの書式（`generate.spec.ts`の Lerna fixed モードの`lerna.json`、`runShell`を差し替える）だけにある
 - `src/io/` — git・GitHub API・npm registry とのやり取り
 
 ## コマンド
