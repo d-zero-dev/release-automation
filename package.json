@@ -64,7 +64,7 @@
 		"@d-zero/lint-staged-config": "6.0.0-alpha.3",
 		"@d-zero/oxlint-config": "6.0.0-alpha.3",
 		"@d-zero/textlint-config": "6.0.0-alpha.3",
-		"@d-zero/tsconfig": "2.0.0",
+		"@d-zero/tsconfig": "2.0.1",
 		"@types/node": "26.6.11",
 		"husky": "9.1.7",
 		"npm-run-all2": "9.1.0",
