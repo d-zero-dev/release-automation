@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 (2026-12-03)
+
+- fix(release): keep the formatting of lerna.json in a release commit (12c8001)
+
 ## 0.1.3 (2026-12-03)
 
 - fix(release): create the first Release PR of a next-major line (a040de7)
