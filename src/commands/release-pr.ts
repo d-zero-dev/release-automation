@@ -6,10 +6,12 @@ import type { OpenReleasePr } from '../release-pr-decision.js';
 import type { PublishMode } from '../types.js';
 
 import { isCleanStatusRefusal, needsAutoMerge } from '../auto-merge.js';
+import { baselineTag } from '../baseline-tag.js';
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
 import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/repo.js';
 import { isBlocked, isStale } from '../nightly.js';
+import { isPublishLeftOver } from '../publish-left-over.js';
 import { decideReleasePr } from '../release-pr-decision.js';
 import { releaseContent } from '../release-content.js';
 import { DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
@@ -82,11 +84,18 @@ export function releaseBranch(branch: string): string {
 
 /**
  * The revision of the last release of a line: `main` for the current line,
- * the tag of the version on the line's branch for the others.
+ * the tag of the version on the line's branch for the others (see
+ * {@link baselineTag} for the first release of a line, which has no such tag).
+ * A Lerna independent repository has one line, so it compares against its
+ * publish branch whatever the role.
  * @param git - Git access
  * @param line - The line
  * @param mode - The publishing mode
  * @returns The revision
+ * @throws {Error} When a non-current line states no version, or has no tag to compare against
+ * @example
+ * baselineOf(git, currentLine, 'lerna-fixed'); // 'origin/main'
+ * baselineOf(git, nextLine, 'lerna-fixed'); // 'v5.4.2' before the first release of the line
  */
 export function baselineOf(
 	git: LocalGit,
@@ -96,7 +105,16 @@ export function baselineOf(
 	if (line.role === 'current' || mode === 'lerna-independent') {
 		return `origin/${line.publishBranch}`;
 	}
-	return `v${versionAt(git, `origin/${line.branch}`) ?? ''}`;
+	const rev = `origin/${line.branch}`;
+	const version = versionAt(git, rev);
+	if (version === null) {
+		throw new Error(`${line.branch} states no version`);
+	}
+	return baselineTag({
+		version,
+		tags: git.tags(rev),
+		nearestTag: git.nearestTag(rev),
+	});
 }
 
 /**
@@ -139,6 +157,7 @@ export async function releasePrCommand(options: {
 	);
 
 	const nightlyAdded = await nightlyAddedAt(gh);
+	const skipped: string[] = [];
 	for (const line of targets) {
 		const runs = await nightlyRuns(gh, line.branch);
 		if (isStale(runs, now, nightlyAdded)) {
@@ -153,7 +172,17 @@ export async function releasePrCommand(options: {
 			);
 		}
 
-		const baseline = baselineOf(git, line, mode);
+		let baseline: string;
+		try {
+			baseline = baselineOf(git, line, mode);
+		} catch (error) {
+			// A line with no baseline stops only itself, so the other lines still get
+			// their Release PR; the run fails at the end so that it is not missed.
+			const reason = error instanceof Error ? error.message : String(error);
+			await summary(`${line.branch}: no baseline, skipped (${reason})`);
+			skipped.push(line.branch);
+			continue;
+		}
 		const head = `origin/${line.branch}`;
 		const content = releaseContent(git, baseline, head);
 		const securityLandedAt: Date[] = [];
@@ -285,6 +314,9 @@ export async function releasePrCommand(options: {
 		}
 		await summary(`${line.branch}: opened #${pr.number}`);
 	}
+	if (skipped.length > 0) {
+		throw new Error(`No baseline to compare against for: ${skipped.join(', ')}`);
+	}
 }
 
 /**
@@ -345,27 +377,51 @@ async function describeOpenPr(
 }
 
 /**
- * Tells whether the last release of a line is not fully out: a public package
- * whose version on the publish branch is missing from the registry, or for a
- * repository without npm packages, a version without its tag.
+ * Tells whether the last release of a line is not fully out (see
+ * {@link isPublishLeftOver} for what counts, and why the start version of a
+ * new line does not).
  * @param git - Git access
  * @param line - The line
  * @param mode - The publishing mode
  * @returns Whether the release is incomplete
+ * @example
+ * await publishIncomplete(git, nextLine, 'lerna-fixed'); // false before the first release of the line
  */
-async function publishIncomplete(
+export async function publishIncomplete(
 	git: LocalGit,
 	line: ClassifiedLine,
 	mode: PublishMode,
 ): Promise<boolean> {
 	const rev = `origin/${line.publishBranch}`;
+	const tags = git.tags(rev);
+	const releasedVersions = git.releasedVersions(rev);
+	const isCurrent = line.role === 'current';
 	if (mode === 'custom') {
 		const version = versionAt(git, rev);
-		return version !== null && !git.tags(rev).includes(`v${version}`);
+		return (
+			version !== null &&
+			isPublishLeftOver({
+				mode,
+				isCurrent,
+				version,
+				tags,
+				releasedVersions,
+				registryVersions: null,
+			})
+		);
 	}
 	for (const pkg of publicPackages(git, rev)) {
 		const packument = await fetchPackument(pkg.name);
-		if (packument !== null && !packument.versions.includes(pkg.version)) {
+		if (
+			isPublishLeftOver({
+				mode,
+				isCurrent,
+				version: pkg.version,
+				tags,
+				releasedVersions,
+				registryVersions: packument === null ? null : packument.versions,
+			})
+		) {
 			return true;
 		}
 	}
