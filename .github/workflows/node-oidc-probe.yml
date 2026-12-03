@@ -1,0 +1,72 @@
+name: Node OIDC probe
+
+# Temporary: compares how each Node version talks to the npm registry endpoint of the
+# OIDC token exchange, with a dummy token. It sends no secret. This file is not merged.
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.22.2', '26.8.1', '26.13.1', '26.14.0']
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          registry-url: https://registry.npmjs.org
+      - name: Versions
+        run: |
+          node --version
+          npm --version
+      - name: Probe with fetch
+        run: |
+          cat > probe-fetch.mjs <<'EOF'
+          const name = '@nitpicker%2fcore-darwin-arm64';
+          async function call(label, url, init) {
+            try {
+              const res = await fetch(url, init);
+              const text = await res.text();
+              console.log(label, res.status, text.slice(0, 160).replaceAll('\n', ' '));
+            } catch (e) {
+              console.log(label, 'ERROR', e.name, e.message, e.cause?.code ?? '', e.cause?.message ?? '');
+            }
+          }
+          for (let i = 1; i <= 3; i++) {
+            console.log('--- round', i);
+            await call('github-api ', 'https://api.github.com/zen', {});
+            await call('packument  ', `https://registry.npmjs.org/${name}`, {
+              headers: { accept: 'application/vnd.npm.install-v1+json' },
+            });
+            await call('exchange   ', `https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${name}`, {
+              method: 'POST',
+              headers: { authorization: 'Bearer dummy' },
+            });
+          }
+          EOF
+          node probe-fetch.mjs
+      - name: Probe with npm-registry-fetch (the library lerna uses)
+        run: |
+          mkdir probe-nrf && cd probe-nrf
+          npm init -y > /dev/null
+          npm install npm-registry-fetch@20.0.1 --no-audit --no-fund --ignore-scripts > /dev/null
+          cat > probe-nrf.mjs <<'EOF'
+          import npmFetch from 'npm-registry-fetch';
+          const name = '@nitpicker%2fcore-darwin-arm64';
+          for (let i = 1; i <= 3; i++) {
+            try {
+              const res = await npmFetch.json(
+                new URL(`/-/npm/v1/oidc/token/exchange/package/${name}`, 'https://registry.npmjs.org/'),
+                { method: 'POST', '//registry.npmjs.org/:_authToken': 'dummy' },
+              );
+              console.log('npm-registry-fetch round', i, 'OK', JSON.stringify(res).slice(0, 160));
+            } catch (e) {
+              console.log('npm-registry-fetch round', i, 'ERROR', e.code, e.statusCode ?? '', e.body?.message ?? e.message);
+            }
+          }
+          EOF
+          node probe-nrf.mjs
