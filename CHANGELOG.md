@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 (2026-12-03)
+
+- fix(release): create the first Release PR of a next-major line (a040de7)
+
 ## 0.1.2 (2026-11-30)
 
 - fix: enable auto-merge on an open Release PR that has none (605bf00)

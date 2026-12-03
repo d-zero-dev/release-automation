@@ -1,5 +1,6 @@
 import type { Commit, Git } from '../release-content.js';
 
+import { releasedVersion } from '../released-version.js';
 import { run } from './exec.js';
 
 /**
@@ -17,6 +18,14 @@ export interface LocalGit extends Git {
 	tagsWithDates(): { tag: string; date: Date }[];
 	/** The commit id of a revision. */
 	sha(rev: string): string;
+	/** The versions that the release commits (`chore(release): v<version>`) a revision reaches released. */
+	releasedVersions(rev: string): string[];
+	/**
+	 * The nearest stable version tag (`v<number>...` without a prerelease) a
+	 * revision reaches, or `null` if it reaches none. "Nearest" is the fewest
+	 * commits away, as `git describe` counts them; a tie is resolved by git.
+	 */
+	nearestTag(rev: string): string | null;
 	/** Whether `ancestor` is reachable from `descendant`. */
 	isAncestor(ancestor: string, descendant: string): boolean;
 	/** The name of the checked-out branch, or `null` when detached. */
@@ -104,6 +113,35 @@ export function createGit(cwd: string): LocalGit {
 				return { tag, date: new Date(date) };
 			}),
 		sha: (rev) => git('rev-parse', `${rev}^{commit}`),
+		releasedVersions: (rev) =>
+			lines(
+				git('log', '--format=%s', '--fixed-strings', '--grep=chore(release): v', rev),
+			).flatMap((subject) => releasedVersion(subject) ?? []),
+		nearestTag: (rev) => {
+			try {
+				// The message below is matched, so git must not translate it.
+				return run(
+					'git',
+					[
+						'describe',
+						'--tags',
+						'--abbrev=0',
+						'--match',
+						'v[0-9]*',
+						'--exclude',
+						'v*-*',
+						rev,
+					],
+					{ cwd, env: { LC_ALL: 'C' } },
+				);
+			} catch (error) {
+				// Only a history without a tag is `null`; a bad revision is an error.
+				if (error instanceof Error && error.message.includes('No names found')) {
+					return null;
+				}
+				throw error;
+			}
+		},
 		isAncestor: (ancestor, descendant) =>
 			tryGit('merge-base', '--is-ancestor', ancestor, descendant) !== null,
 		currentBranch: () => tryGit('symbolic-ref', '--short', '-q', 'HEAD'),
