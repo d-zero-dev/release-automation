@@ -89,35 +89,25 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/cli@npm:21.2.4":
-  version: 21.2.4
-  resolution: "@commitlint/cli@npm:21.2.4"
+"@commitlint/cli@npm:21.3.0":
+  version: 21.3.0
+  resolution: "@commitlint/cli@npm:21.3.0"
   dependencies:
-    "@commitlint/config-conventional": "npm:^21.2.4"
-    "@commitlint/format": "npm:^21.2.3"
-    "@commitlint/lint": "npm:^21.2.4"
-    "@commitlint/load": "npm:^21.2.4"
-    "@commitlint/read": "npm:^21.2.3"
-    "@commitlint/types": "npm:^21.2.3"
+    "@commitlint/config-conventional": "npm:^21.3.0"
+    "@commitlint/format": "npm:^21.3.0"
+    "@commitlint/lint": "npm:^21.3.0"
+    "@commitlint/load": "npm:^21.3.0"
+    "@commitlint/read": "npm:^21.3.0"
+    "@commitlint/types": "npm:^21.3.0"
     tinyexec: "npm:^1.0.0"
     yargs: "npm:^18.0.0"
   bin:
     commitlint: cli.js
-  checksum: 10c0/1521a26ae9a560c57a4d7f78eadb2cd1e31c4daff254249d25fd8ea0742c09feebe121546b30216c45b088a786db2b2d70d1c712ec4cbe9b69b974edeef7ecb4
+  checksum: 10c0/8604665d1d48b9bd0f5f20c15b29b01babe5e47c2cfff42423a8ce1fa165d9ae95d613087dd56efd89ffd0fef4d65a3a6b85e45e9ddf7859f6b1d1aae0d841cb
   languageName: node
   linkType: hard
 
-"@commitlint/config-conventional@npm:21.2.4":
-  version: 21.2.4
-  resolution: "@commitlint/config-conventional@npm:21.2.4"
-  dependencies:
-    "@commitlint/types": "npm:^21.2.3"
-    conventional-changelog-conventionalcommits: "npm:^10.0.0"
-  checksum: 10c0/cac1b92fc3f2d6bb7b600434c1597ff5607347157ac4bd8b3a9e4d7aa91db153af7e8d6a884d7f736b1b077cf934b957407204483b92146f16b23bead5261837
-  languageName: node
-  linkType: hard
-
-"@commitlint/config-conventional@npm:^21.2.4":
+"@commitlint/config-conventional@npm:21.3.0, @commitlint/config-conventional@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/config-conventional@npm:21.3.0"
   dependencies:
@@ -154,7 +144,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/format@npm:^21.2.3":
+"@commitlint/format@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/format@npm:21.3.0"
   dependencies:
@@ -174,7 +164,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/lint@npm:^21.2.4":
+"@commitlint/lint@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/lint@npm:21.3.0"
   dependencies:
@@ -186,7 +176,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/load@npm:>6.1.1, @commitlint/load@npm:^21.2.4":
+"@commitlint/load@npm:>6.1.1, @commitlint/load@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/load@npm:21.3.0"
   dependencies:
@@ -221,7 +211,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/read@npm:^21.2.3":
+"@commitlint/read@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/read@npm:21.3.0"
   dependencies:
@@ -274,7 +264,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@commitlint/types@npm:^21.2.3, @commitlint/types@npm:^21.3.0":
+"@commitlint/types@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/types@npm:21.3.0"
   dependencies:
@@ -310,24 +300,24 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@d-zero/commitlint-config@npm:6.0.0-alpha.3":
-  version: 6.0.0-alpha.3
-  resolution: "@d-zero/commitlint-config@npm:6.0.0-alpha.3"
+"@d-zero/commitlint-config@npm:6.0.0-alpha.4":
+  version: 6.0.0-alpha.4
+  resolution: "@d-zero/commitlint-config@npm:6.0.0-alpha.4"
   dependencies:
-    "@commitlint/cli": "npm:21.2.4"
-    "@commitlint/config-conventional": "npm:21.2.4"
-    "@d-zero/cz-config": "npm:6.0.0-alpha.3"
-  checksum: 10c0/2440be93f19fcefd2915387683f3030c1d4ee7bb28e247df37c931a538ab2abce3876b9041a990c351d9277a0dbc6a6f2336bddd3d328c29f3f0d0cb34bc205d
+    "@commitlint/cli": "npm:21.3.0"
+    "@commitlint/config-conventional": "npm:21.3.0"
+    "@d-zero/cz-config": "npm:6.0.0-alpha.4"
+  checksum: 10c0/24cb8508e25a64183209625d204237f855534d8a266900a1cc5207b530068fda3ddf0a756c03eed260e360b25006cbf17086a3134b9a2db2d1f8c6ab6ee3b510
   languageName: node
   linkType: hard
 
-"@d-zero/cz-config@npm:6.0.0-alpha.3":
-  version: 6.0.0-alpha.3
-  resolution: "@d-zero/cz-config@npm:6.0.0-alpha.3"
+"@d-zero/cz-config@npm:6.0.0-alpha.4":
+  version: 6.0.0-alpha.4
+  resolution: "@d-zero/cz-config@npm:6.0.0-alpha.4"
   dependencies:
     commitizen: "npm:4.3.2"
     cz-customizable: "npm:7.5.4"
-  checksum: 10c0/44c24de58df65df81362be12d9018d943c8c7675fc37c770184c053f1bd40bd70db563afeac871cec74128dc180ce7d8dfe24bda3a00def56a4d9cf74a2d2bde
+  checksum: 10c0/57707c8c3aabd3edb8d8dab3e284ae4b1286af539e8001f0b21b7eba4258d0bf6158ebfd4fc9e790ec484d530d9f9bc67ddd378bbe3e689d2b1f4136c5745c4c
   languageName: node
   linkType: hard
 
@@ -351,7 +341,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@d-zero/release-automation@workspace:."
   dependencies:
-    "@d-zero/commitlint-config": "npm:6.0.0-alpha.3"
+    "@d-zero/commitlint-config": "npm:6.0.0-alpha.4"
     "@d-zero/lint-staged-config": "npm:6.0.0-alpha.3"
     "@d-zero/oxlint-config": "npm:6.0.0-alpha.3"
     "@d-zero/textlint-config": "npm:6.0.0-alpha.3"
