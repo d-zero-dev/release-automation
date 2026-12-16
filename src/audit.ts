@@ -139,7 +139,11 @@ export function auditIssue(line: string, findings: readonly AuditFinding[]): Iss
 			'',
 			'This list is rewritten with each audit. Write notes in comments, not here.',
 			'',
-			'Fix them on the line (a vulnerability fix PR, `resolutions`, or the age gate exception of the repository policy), then this Issue closes after a clean audit.',
+			'Fix them on the line, then this Issue closes after a clean audit:',
+			'',
+			'- A direct dependency: Renovate opens the fix PR three days after the fixed version is published, the same wait as the age gate. Wait for it',
+			'- A transitive dependency: the daily lock file maintenance, or `resolutions`',
+			'- The age gate exception of the repository policy: only when a person decides the fix cannot wait three days',
 			'',
 		].join('\n'),
 	};
