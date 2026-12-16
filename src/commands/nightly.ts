@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 
+import { ageGateIssue, exactVersionEntry } from '../age-gate.js';
 import { auditIssue, auditMarker, auditOutcome, parseAudit } from '../audit.js';
 import { fetchPackument } from '../io/npm.js';
 import { blockerMarker, isBlocked, nightlyAction } from '../nightly.js';
@@ -17,9 +18,6 @@ import {
 	upsertIssue,
 } from './context.js';
 import { nightlyRuns } from './runs.js';
-
-/** How long a version stays behind the age gate. */
-const AGE_GATE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * Starts the Full CI of every line whose head has no successful run yet,
@@ -58,7 +56,8 @@ export async function nightlyDispatchCommand(options: {
  * Brings the Issues in line with the state of the lines: a `release-blocker`
  * Issue for each line whose newest Nightly failed (closed again by the
  * automation once one passes), the end-of-support Issues that are due, and
- * an Issue for each age gate exception that is no longer needed.
+ * an Issue for each age gate exception that is no longer needed or is not in
+ * the form rule 68 allows ({@link ageGateIssue}).
  * @example
  * await nightlyReportCommand();
  */
@@ -105,26 +104,11 @@ export async function nightlyReportCommand(): Promise<void> {
 			: ((parseYaml(yarnrc) as { npmPreapprovedPackages?: unknown })
 					.npmPreapprovedPackages ?? []);
 	for (const entry of Array.isArray(approved) ? approved : []) {
-		const match = typeof entry === 'string' ? /^(@?[^@]+)@(\d[^\s]*)$/.exec(entry) : null;
-		if (!match?.[1] || !match[2]) {
-			continue;
-		}
-		const packument = await fetchPackument(match[1]);
-		const published = packument?.times[match[2]];
-		if (
-			published !== undefined &&
-			now.getTime() - new Date(published).getTime() >= AGE_GATE_MS
-		) {
-			const marker = `<!-- release-automation:age-gate:${entry} -->`;
-			await ensureIssue(
-				gh,
-				{
-					marker,
-					title: `Remove the age gate exception for ${entry}`,
-					body: `${marker}\n\n\`${entry}\` was published more than three days ago, so the age gate no longer holds it back. Remove it from \`npmPreapprovedPackages\` in \`.yarnrc.yml\`, check the lockfile, and pass the required CI.\n`,
-				},
-				[],
-			);
+		const exact = exactVersionEntry(entry);
+		const packument = exact === null ? null : await fetchPackument(exact.name);
+		const issue = ageGateIssue(entry, packument, now);
+		if (issue !== null) {
+			await ensureIssue(gh, issue, []);
 		}
 	}
 }
