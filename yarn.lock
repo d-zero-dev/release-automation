@@ -6,20 +6,20 @@ __metadata:
   cacheKey: 10c0
 
 "@babel/code-frame@npm:^7.0.0":
-  version: 7.29.17
-  resolution: "@babel/code-frame@npm:7.29.17"
+  version: 7.29.20
+  resolution: "@babel/code-frame@npm:7.29.20"
   dependencies:
-    "@babel/helper-validator-identifier": "npm:^7.29.17"
+    "@babel/helper-validator-identifier": "npm:^7.29.20"
     js-tokens: "npm:^4.0.0"
     picocolors: "npm:^1.1.1"
-  checksum: 10c0/be10e7b2f6b4db50177aab1c8c05b41ac8669a7e0fd9fcf35c1fb09a8f851af9dbb0c70d903aff0f433b0756a33af94b07dc084b571f873fe44e95873c5017c7
+  checksum: 10c0/493bc609bc15d30aa011203efec0c9fe5f431bbadbaf051d4ba27a97bfc1a186087686e84e520c28f7825569eea923dfef82f8415cd2821162abee9042f98d4a
   languageName: node
   linkType: hard
 
-"@babel/helper-validator-identifier@npm:^7.29.17":
-  version: 7.29.17
-  resolution: "@babel/helper-validator-identifier@npm:7.29.17"
-  checksum: 10c0/548eca4c37e15c70f116702dbf15a2d9fdceacc16b9a547f4ed61387d357c5843943eb08197ccc2b0bcefbe47c7f13dedc20676d36c1022b120c8d47d67bf89e
+"@babel/helper-validator-identifier@npm:^7.29.20":
+  version: 7.29.20
+  resolution: "@babel/helper-validator-identifier@npm:7.29.20"
+  checksum: 10c0/b549a82063188c5de9bc04b3700eb61ba013c05adc5af981eb4cb2a7fb6947432c3cb581edd5abfd869fa92c22e7466d90d7088b2e241a7731533aa6e938ac45
   languageName: node
   linkType: hard
 
@@ -3105,11 +3105,11 @@ __metadata:
   linkType: hard
 
 "magic-string@npm:^1.4.5":
-  version: 1.4.5
-  resolution: "magic-string@npm:1.4.5"
+  version: 1.5.0
+  resolution: "magic-string@npm:1.5.0"
   dependencies:
     "@jridgewell/sourcemap-codec": "npm:^1.6.0"
-  checksum: 10c0/79295b85e19f2e18bb01b81671d27ae192546e88534dfcef2e36f2c04f45b39db497ce85a62efda0336356308cdc037a1c73fc0f1bd0945d12ae1e794163b247
+  checksum: 10c0/f0faabd1e35546fa2261f4d8f5e10d9705b6a6744efe1ad7e34e735d60950a12e54f39d1bfe7378015ee2ece7f2c5ef4729e237d4d125f88276f5662368f6cbb
   languageName: node
   linkType: hard
 
