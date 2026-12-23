@@ -27,6 +27,7 @@ import {
 	summary,
 } from './context.js';
 import { generateRelease } from './generate.js';
+import { readPullRequest } from './pull-request.js';
 import { nightlyAddedAt, nightlyRuns, successfulNightlies } from './runs.js';
 
 /** The label of a pull request that fixes a vulnerability. */
@@ -349,30 +350,11 @@ async function describeOpenPr(
 	git: LocalGit,
 	pr: PullRequest,
 ): Promise<OpenReleasePr> {
-	const reviews = await gh.paginate<{
-		user: { login: string; type: string } | null;
-		state: string;
-		submitted_at: string;
-	}>(`/repos/{repo}/pulls/${pr.number}/reviews`);
-	const latest = new Map<string, { state: string; at: Date }>();
-	for (const review of reviews) {
-		if (
-			review.user === null ||
-			review.user.type !== 'User' ||
-			review.state === 'COMMENTED'
-		) {
-			continue;
-		}
-		latest.set(review.user.login, {
-			state: review.state,
-			at: new Date(review.submitted_at),
-		});
-	}
-	const approvals = [...latest.values()].filter(({ state }) => state === 'APPROVED');
+	const { approvedAt: approvals } = await readPullRequest(gh, pr.number);
 	const approvedAt =
 		approvals.length === 0
 			? null
-			: new Date(Math.min(...approvals.map(({ at }) => at.getTime())));
+			: new Date(Math.min(...approvals.map((date) => date.getTime())));
 	const baseTime =
 		Number(git.raw('log', '-1', '--format=%ct', `origin/${pr.base.ref}`)) * 1000;
 	return {
