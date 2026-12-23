@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { approveRenovateCommand } from './commands/approve-renovate.js';
+import { autoMergeCommand } from './commands/auto-merge.js';
 import {
 	classifyCommand,
 	commitCheckCommand,
@@ -45,6 +46,7 @@ const COMMANDS = {
 		'exit-code': { type: 'string' },
 	},
 	'approve-renovate': { pr: { type: 'string' } },
+	'auto-merge': { pr: { type: 'string' } },
 } as const;
 
 const PROMOTIONS = new Set(['beta', 'rc', 'stable']);
@@ -161,6 +163,10 @@ try {
 		}
 		case 'approve-renovate': {
 			await approveRenovateCommand({ pr: prNumber(flags) });
+			break;
+		}
+		case 'auto-merge': {
+			await autoMergeCommand({ pr: prNumber(flags) });
 			break;
 		}
 	}

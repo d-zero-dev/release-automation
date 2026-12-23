@@ -1,6 +1,13 @@
+import type { ApprovedPr } from './auto-merge.js';
+
 import { describe, expect, test } from 'vitest';
 
-import { isCleanStatusRefusal, needsAutoMerge } from './auto-merge.js';
+import {
+	canAutoMerge,
+	isCleanStatusRefusal,
+	isWorkflowRefusal,
+	needsAutoMerge,
+} from './auto-merge.js';
 
 describe('needsAutoMerge', () => {
 	test('a collaborative repository enables auto-merge on an open Release PR that has none', () => {
@@ -49,5 +56,92 @@ describe('isCleanStatusRefusal', () => {
 
 	test('a value that is not an error is not a refusal to ignore', () => {
 		expect(isCleanStatusRefusal('is in clean status')).toBe(false);
+	});
+});
+
+describe('canAutoMerge', () => {
+	const approved: ApprovedPr = {
+		state: 'OPEN',
+		draft: false,
+		base: 'dev',
+		enabled: false,
+		release: false,
+		approvals: 1,
+	};
+	const rules = { branches: ['dev', 'main', 'v6'], releaseApprovals: 2 } as const;
+
+	test('one approval is enough for an ordinary pull request', () => {
+		expect(canAutoMerge(approved, rules)).toEqual({ ok: true, reasons: [] });
+		expect(canAutoMerge({ ...approved, approvals: 0 }, rules)).toEqual({
+			ok: false,
+			reasons: ['0 of 1 approvals'],
+		});
+	});
+
+	test('it does not depend on the number of code owners', () => {
+		expect(canAutoMerge(approved, { ...rules, releaseApprovals: 0 }).ok).toBe(true);
+	});
+
+	test.each([
+		[2, 1, false],
+		[2, 2, true],
+		[1, 0, false],
+		[1, 1, true],
+	] as const)(
+		'a Release PR that needs %i approvals and has %i: %s',
+		(releaseApprovals, approvals, ok) => {
+			const pr = { ...approved, base: 'v6', release: true, approvals };
+			expect(canAutoMerge(pr, { ...rules, releaseApprovals }).ok).toBe(ok);
+		},
+	);
+
+	test('a solo maintainer merges a Release PR by hand, whoever approves it', () => {
+		const pr = { ...approved, base: 'main', release: true, approvals: 1 };
+		expect(canAutoMerge(pr, { ...rules, releaseApprovals: 0 })).toEqual({
+			ok: false,
+			reasons: ['a solo maintainer merges a Release PR by hand'],
+		});
+	});
+
+	test.each<[string, Partial<ApprovedPr>]>([
+		['not open', { state: 'MERGED' }],
+		['a draft', { draft: true }],
+		['auto-merge is already enabled', { enabled: true }],
+		['merges into topic, which is not the branch of a line', { base: 'topic' }],
+	])('is left alone: %s', (reason, overrides) => {
+		expect(canAutoMerge({ ...approved, ...overrides }, rules)).toEqual({
+			ok: false,
+			reasons: [reason],
+		});
+	});
+});
+
+describe('refusals of GitHub', () => {
+	test('a check that is not required and did not pass does not keep a pull request from merging', () => {
+		expect(
+			isCleanStatusRefusal(
+				new Error(
+					'GitHub GraphQL: [{"type":"UNPROCESSABLE","path":["enablePullRequestAutoMerge"],"message":"Pull request Pull request is in unstable status"}]',
+				),
+			),
+		).toBe(true);
+	});
+
+	test('recognizes the refusal to touch a workflow file', () => {
+		expect(
+			isWorkflowRefusal(
+				new Error(
+					'GitHub GraphQL: [{"type":"UNPROCESSABLE","path":["enablePullRequestAutoMerge"],"message":"Pull request refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission"}]',
+				),
+			),
+		).toBe(true);
+	});
+
+	test.each([
+		new Error('GitHub GraphQL: [{"message":"Resource not accessible by integration"}]'),
+		new Error('GitHub GraphQL: [{"message":"Pull request is in clean status"}]'),
+		'refusing to allow a GitHub App to create or update workflow',
+	])('anything else is not that refusal: %s', (error) => {
+		expect(isWorkflowRefusal(error)).toBe(false);
 	});
 });

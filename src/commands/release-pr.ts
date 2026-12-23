@@ -27,7 +27,7 @@ import {
 	summary,
 } from './context.js';
 import { generateRelease } from './generate.js';
-import { readPullRequest } from './pull-request.js';
+import { enableAutoMerge, readPullRequest } from './pull-request.js';
 import { nightlyAddedAt, nightlyRuns, successfulNightlies } from './runs.js';
 
 /** The label of a pull request that fixes a vulnerability. */
@@ -325,18 +325,6 @@ export async function releasePrCommand(options: {
 	if (skipped.length > 0) {
 		throw new Error(`No baseline to compare against for: ${skipped.join(', ')}`);
 	}
-}
-
-/**
- * Enables auto-merge (merge commit) on a pull request.
- * @param gh - The client
- * @param nodeId - The GraphQL id of the pull request
- */
-async function enableAutoMerge(gh: GitHub, nodeId: string): Promise<void> {
-	await gh.graphql(
-		'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE }) { clientMutationId } }',
-		{ id: nodeId },
-	);
 }
 
 /**

@@ -1,5 +1,7 @@
 import type { GitHub } from '../io/github.js';
 
+import { VERIFY_CHECK } from './context.js';
+
 /**
  * A pull request, with what decides whether it merges by itself.
  * @example
@@ -94,4 +96,43 @@ export async function readPullRequest(
 			)
 			.map(({ submittedAt }) => new Date(submittedAt)),
 	};
+}
+
+/**
+ * Enables auto-merge (merge commit) on a pull request. On a branch with a
+ * merge queue, GitHub adds a pull request that is ready to the queue instead.
+ * @param gh - The client
+ * @param id - The GraphQL id of the pull request
+ * @param sha - The commit its approvals were read for; GitHub refuses when another one is at its head by now
+ * @example
+ * const { id, sha } = await readPullRequest(gh, 42);
+ * await enableAutoMerge(gh, id, sha);
+ */
+export async function enableAutoMerge(
+	gh: GitHub,
+	id: string,
+	sha?: string,
+): Promise<void> {
+	await gh.graphql(
+		'mutation($id: ID!, $sha: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE, expectedHeadOid: $sha }) { clientMutationId } }',
+		{ id, sha },
+	);
+}
+
+/**
+ * Tells whether a Release PR passed the check that the automation generated
+ * it. Only `main` requires that check, and the publish refuses a release
+ * without it, after the merge.
+ * @param gh - The client
+ * @param sha - The commit at the head of the Release PR
+ * @returns Whether the check succeeded
+ * @example
+ * await isReleaseVerified(gh, pr.head.sha);
+ */
+export async function isReleaseVerified(gh: GitHub, sha: string): Promise<boolean> {
+	const checks = await gh.rest<{ check_runs: { conclusion: string | null }[] }>(
+		'GET',
+		`/repos/{repo}/commits/${sha}/check-runs?check_name=${VERIFY_CHECK}`,
+	);
+	return checks.check_runs.some(({ conclusion }) => conclusion === 'success');
 }
