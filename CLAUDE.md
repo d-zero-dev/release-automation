@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 概要
 
-D-ZERO のリポジトリ運用ルールが要求する自動処理を実行する CLI（`@d-zero/release-automation`）。各リポジトリは devDependencies に入れ、自分のワークフローから呼び出す。リリース系列の判定、Release PR の作成・更新・差し替えと検証、公開と`dev`への反映、Nightly と`release-blocker`、Renovate の PR の Approve を担う。
+D-ZERO のリポジトリ運用ルールが要求する自動処理を実行する CLI（`@d-zero/release-automation`）。各リポジトリは devDependencies に入れ、自分のワークフローから呼び出す。リリース系列の判定、Release PR の作成・更新・差し替えと検証、公開と`dev`への反映、Nightly と`release-blocker`、Renovate の PR の Approve、承認された PR の自動マージを担う。
 
 保守はすべて AI エージェントが行う。人間は計画の合意、ルールの変更、リポジトリ外への書き込みの承認だけを行う。
 
@@ -33,7 +33,7 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 コードは3層に分かれている：
 
 - `src/*.ts` — 判定の純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`releaseContent`等）。すべてユニットテストがある
-- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）と、リリースの生成が書くファイルの書式（`generate.spec.ts`の Lerna fixed モードの`lerna.json`、`runShell`を差し替える）だけにある
+- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）、リリースの生成が書くファイルの書式（`generate.spec.ts`の Lerna fixed モードの`lerna.json`、`runShell`を差し替える）、手元では起こせない GitHub の応答への対応（`nightly.spec.ts`の Full CI の待機とやり直し、`auto-merge.spec.ts`の承認の数え方と GitHub の拒否。偽の API クライアントを使う）だけにある
 - `src/io/` — git・GitHub API・npm registry とのやり取り
 
 ## コマンド
