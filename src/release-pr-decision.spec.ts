@@ -2,7 +2,7 @@ import type { ReleasePrInput } from './release-pr-decision.js';
 
 import { describe, expect, test } from 'vitest';
 
-import { decideReleasePr } from './release-pr-decision.js';
+import { decideReleasePr, promotionFor } from './release-pr-decision.js';
 
 const NOW = new Date('2026-11-25T12:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 60 * 60 * 1000);
@@ -230,5 +230,30 @@ describe('an open Release PR', () => {
 			action: 'replace',
 			openSuccessor: false,
 		});
+	});
+});
+
+describe('promotionFor', () => {
+	test('a stage asked for now is taken, whatever the open PR states', () => {
+		expect(promotionFor({ asked: 'rc', action: 'create', stated: null })).toBe('rc');
+		expect(promotionFor({ asked: 'stable', action: 'update', stated: 'rc' })).toBe(
+			'stable',
+		);
+	});
+
+	test('an update keeps the stage that a person asked for when the PR was opened', () => {
+		expect(promotionFor({ asked: null, action: 'update', stated: 'stable' })).toBe(
+			'stable',
+		);
+		expect(promotionFor({ asked: null, action: 'update', stated: null })).toBeNull();
+	});
+
+	test('another PR starts without a promotion', () => {
+		expect(promotionFor({ asked: null, action: 'replace', stated: 'stable' })).toBeNull();
+		expect(promotionFor({ asked: null, action: 'create', stated: null })).toBeNull();
+	});
+
+	test('anything but a stage counts as none', () => {
+		expect(promotionFor({ asked: null, action: 'update', stated: 'alpha' })).toBeNull();
 	});
 });

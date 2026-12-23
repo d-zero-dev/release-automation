@@ -1,3 +1,5 @@
+import type { Promotion } from './next-version.js';
+
 /**
  * An open Release PR of the line.
  * @example
@@ -164,4 +166,29 @@ export function decideReleasePr(input: ReleasePrInput): ReleasePrDecision {
 		return { action: 'create' };
 	}
 	return { action: 'none', reason: 'waiting' };
+}
+
+/**
+ * Decides which stage a Release PR is generated for. Only a person promotes a
+ * release (rule 29): by asking for it in this run, or by having asked for it
+ * when the PR that is updated now was opened. Closing the PR gives the
+ * promotion up, and a successor of a replaced PR starts without one.
+ * @param input - What a person asked for
+ * @param input.asked - The stage asked for in this run
+ * @param input.action - What happens to the PR
+ * @param input.stated - The stage the open PR states; anything that is not a stage counts as none
+ * @returns The stage, or `null` to stay on the present one
+ * @example
+ * promotionFor({ asked: null, action: 'update', stated: 'stable' }); // 'stable'
+ */
+export function promotionFor(input: {
+	readonly asked: Promotion | null;
+	readonly action: ReleasePrDecision['action'];
+	readonly stated: string | null;
+}): Promotion | null {
+	if (input.asked !== null || input.action !== 'update') {
+		return input.asked;
+	}
+	const { stated } = input;
+	return stated === 'beta' || stated === 'rc' || stated === 'stable' ? stated : null;
 }

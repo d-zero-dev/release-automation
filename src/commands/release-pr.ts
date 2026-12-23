@@ -18,7 +18,7 @@ import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/r
 import { PACKAGE_VERSION } from '../io/version.js';
 import { isBlocked, isStale } from '../nightly.js';
 import { isPublishLeftOver } from '../publish-left-over.js';
-import { decideReleasePr } from '../release-pr-decision.js';
+import { decideReleasePr, promotionFor } from '../release-pr-decision.js';
 import { releaseContent } from '../release-content.js';
 import { CURRENT_BRANCH, DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
 
@@ -297,7 +297,11 @@ export async function releasePrCommand(options: {
 			}
 		}
 
-		const promote = options.manual ? options.promote : null;
+		const promote = promotionFor({
+			asked: options.manual ? options.promote : null,
+			action: decision.action,
+			stated: markerValue(open?.body ?? null, 'promote'),
+		});
 		const result = await pushRelease({
 			git,
 			gh,
