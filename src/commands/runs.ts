@@ -7,11 +7,11 @@ import { FULL_CI_WORKFLOW, NIGHTLY_WORKFLOW } from './context.js';
 
 /**
  * Reads when the Nightly workflow was added to the repository, which
- * {@link isStale} counts from while a line has no finished run.
+ * {@link isStale} counts from while the workflow has no successful run.
  * @param gh - The client
  * @returns The time, or undefined when the repository has no Nightly workflow
  * @example
- * isStale(runs, new Date(), await nightlyAddedAt(gh));
+ * isStale(await successfulNightlies(gh), new Date(), await nightlyAddedAt(gh));
  */
 export async function nightlyAddedAt(gh: GitHub): Promise<Date | undefined> {
 	try {
@@ -56,4 +56,29 @@ export async function nightlyRuns(gh: GitHub, branch: string): Promise<NightlyRu
 			conclusion: run.conclusion as NightlyRun['conclusion'],
 			finishedAt: new Date(run.updated_at),
 		}));
+}
+
+/**
+ * Reads the newest successful runs of the Nightly workflow that were started
+ * by its schedule or by hand. A run that the end of a Full CI started only
+ * reports, so it does not show that the schedule works.
+ * @param gh - The client
+ * @returns The runs, newest first
+ * @example
+ * isStale(await successfulNightlies(gh), new Date());
+ */
+export async function successfulNightlies(
+	gh: GitHub,
+): Promise<Pick<NightlyRun, 'finishedAt'>[]> {
+	const runs: { finishedAt: Date }[] = [];
+	for (const event of ['schedule', 'workflow_dispatch']) {
+		const response = await gh.rest<{ workflow_runs: { updated_at: string }[] }>(
+			'GET',
+			`/repos/{repo}/actions/workflows/${NIGHTLY_WORKFLOW}/runs?event=${event}&status=success&per_page=1`,
+		);
+		runs.push(
+			...response.workflow_runs.map((run) => ({ finishedAt: new Date(run.updated_at) })),
+		);
+	}
+	return runs.toSorted((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
 }

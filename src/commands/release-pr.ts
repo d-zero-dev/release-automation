@@ -14,7 +14,7 @@ import { isBlocked, isStale } from '../nightly.js';
 import { isPublishLeftOver } from '../publish-left-over.js';
 import { decideReleasePr } from '../release-pr-decision.js';
 import { releaseContent } from '../release-content.js';
-import { DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
+import { CURRENT_BRANCH, DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
 
 import {
 	classifiedLines,
@@ -27,7 +27,7 @@ import {
 	summary,
 } from './context.js';
 import { generateRelease } from './generate.js';
-import { nightlyAddedAt, nightlyRuns } from './runs.js';
+import { nightlyAddedAt, nightlyRuns, successfulNightlies } from './runs.js';
 
 /** The label of a pull request that fixes a vulnerability. */
 export const SECURITY_LABEL = 'security';
@@ -157,21 +157,28 @@ export async function releasePrCommand(options: {
 	);
 
 	const nightlyAdded = await nightlyAddedAt(gh);
-	const skipped: string[] = [];
-	for (const line of targets) {
-		const runs = await nightlyRuns(gh, line.branch);
-		if (isStale(runs, now, nightlyAdded)) {
+	const nightlies = nightlyAdded === undefined ? [] : await successfulNightlies(gh);
+	if (isStale(nightlies, now, nightlyAdded)) {
+		await summary('The Nightly has not succeeded for two days');
+		if (!options.dryRun) {
+			// The schedule runs on the default branch and covers every line, so
+			// there is one Issue for the repository, under the marker of that branch.
+			const marker = `<!-- release-automation:nightly-stale:${CURRENT_BRANCH} -->`;
 			await ensureIssue(
 				gh,
 				{
-					marker: `<!-- release-automation:nightly-stale:${line.branch} -->`,
-					title: `The Nightly of ${line.branch} stopped running`,
-					body: `<!-- release-automation:nightly-stale:${line.branch} -->\n\nNo Nightly of \`${line.branch}\` finished in the last two days. GitHub disables the schedule of a public repository after 60 days without activity; enable the Nightly workflow again in the Actions tab, then close this Issue.\n`,
+					marker,
+					title: 'The Nightly has not succeeded for two days',
+					body: `${marker}\n\nNo run of the Nightly workflow that its schedule or a person started succeeded in the last two days. Either its runs fail, or GitHub disabled the schedule, as it does in a public repository after 60 days without activity. Look at the workflow in the Actions tab, fix it or enable it again, then close this Issue.\n`,
 				},
 				[],
 			);
 		}
+	}
 
+	const skipped: string[] = [];
+	for (const line of targets) {
+		const runs = await nightlyRuns(gh, line.branch);
 		let baseline: string;
 		try {
 			baseline = baselineOf(git, line, mode);
