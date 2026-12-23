@@ -45,10 +45,16 @@ yarn add -D @d-zero/release-automation@<version>
 | `release-pr [--line] [--manual] [--promote] [--dry-run]`       | 定期実行・手動           | 各系列の Release PR を作成・更新・差し替え、共同開発は auto-merge を有効化   |
 | `verify-release-pr --pr <n>`                                   | `pull_request_target`    | Release PR が自動生成されたものか検証する                                    |
 | `publish [--dry-run]`                                          | 公開ブランチへの push    | Release PR のマージを公開し、`dev`へ反映する                                 |
-| `nightly-dispatch [--force]`                                   | 定期実行                 | 各系列の Full CI を起動する（同じコミットの成功は再利用）                    |
+| `nightly-dispatch [--force] [--wait]`                          | 定期実行                 | 各系列の Full CI を起動する（下記）                                          |
 | `nightly-report`                                               | 定期実行・Full CI 完了時 | `release-blocker`・サポート終了・年齢ゲート例外の Issue を管理する           |
 | `audit-report --line <branch> --file <path> [--exit-code <n>]` | 定期実行                 | 依存の脆弱性の監査結果を系列の Issue にする（下記）                          |
 | `approve-renovate --pr <n>`                                    | `pull_request_target`    | 自動マージ対象の Renovate の PR を Approve する                              |
+
+### `nightly-dispatch`
+
+系列のブランチの先頭が前回の Nightly に成功していれば、Full CI を起動せず、その結果を使う。`--force`はすべての系列で起動する。
+
+`--wait`は、起動した Full CI がすべて終わるまで待つ（最長5時間）。GitHub がランナーを割り当てられずに取り消したジョブだけで失敗したときは、そのジョブを最大3回やり直す。テストなどの失敗はやり直さない。`GITHUB_TOKEN`で起動した Full CI の終了は`workflow_run`で受け取れないので、`nightly-report`は、待った後の同じワークフローで実行する。Full CI が失敗しても、このコマンドは成功で終わる。
 
 ### `audit-report`
 

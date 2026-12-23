@@ -1,5 +1,5 @@
 import type { GitHub } from '../io/github.js';
-import type { NightlyRun } from '../nightly.js';
+import type { FinishedFullCi, NightlyRun } from '../nightly.js';
 
 import { GitHubError } from '../io/github.js';
 
@@ -81,4 +81,59 @@ export async function successfulNightlies(
 		);
 	}
 	return runs.toSorted((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
+}
+
+/**
+ * Starts the Full CI of a line, by `workflow_dispatch` on the line's branch.
+ * @param gh - The client
+ * @param branch - The branch of the line
+ * @returns The id of the run
+ * @example
+ * const id = await startFullCi(gh, 'dev');
+ */
+export async function startFullCi(gh: GitHub, branch: string): Promise<number> {
+	const run = await gh.rest<{ workflow_run_id: number }>(
+		'POST',
+		`/repos/{repo}/actions/workflows/${FULL_CI_WORKFLOW}/dispatches`,
+		{ ref: branch, return_run_details: true },
+	);
+	return run.workflow_run_id;
+}
+
+/**
+ * Reads the latest attempt of a Full CI run once it finished.
+ * @param gh - The client
+ * @param id - The id of the run
+ * @returns The attempt, or `null` while it runs
+ * @example
+ * const run = await finishedFullCi(gh, id);
+ */
+export async function finishedFullCi(
+	gh: GitHub,
+	id: number,
+): Promise<FinishedFullCi | null> {
+	const run = await gh.rest<{
+		status: string;
+		conclusion: string | null;
+		run_attempt: number;
+	}>('GET', `/repos/{repo}/actions/runs/${id}`);
+	if (run.status !== 'completed') {
+		return null;
+	}
+	const jobs = await gh.paginate<{
+		name: string;
+		conclusion: string | null;
+		runner_id: number | null;
+		steps?: unknown[];
+	}>(`/repos/{repo}/actions/runs/${id}/attempts/${run.run_attempt}/jobs`);
+	return {
+		conclusion: run.conclusion,
+		attempt: run.run_attempt,
+		jobs: jobs.map((job) => ({
+			name: job.name,
+			conclusion: job.conclusion,
+			// A job that no runner took has the runner id 0 and no steps.
+			started: Boolean(job.runner_id) || (job.steps ?? []).length > 0,
+		})),
+	};
 }

@@ -37,7 +37,7 @@ const COMMANDS = {
 	},
 	'verify-release-pr': { pr: { type: 'string' } },
 	publish: { 'dry-run': { type: 'boolean' } },
-	'nightly-dispatch': { force: { type: 'boolean' } },
+	'nightly-dispatch': { force: { type: 'boolean' }, wait: { type: 'boolean' } },
 	'nightly-report': {},
 	'audit-report': {
 		line: { type: 'string' },
@@ -141,7 +141,10 @@ try {
 			break;
 		}
 		case 'nightly-dispatch': {
-			await nightlyDispatchCommand({ force: flags['force'] === true });
+			await nightlyDispatchCommand({
+				force: flags['force'] === true,
+				wait: flags['wait'] === true,
+			});
 			break;
 		}
 		case 'nightly-report': {

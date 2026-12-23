@@ -46,6 +46,66 @@ export function isBlocked(runs: readonly NightlyRun[]): boolean {
 	return runs[0]?.conclusion === 'failure';
 }
 
+/** The job of the Full CI that fails whenever another job does. */
+export const FULL_CI_OK_JOB = 'full-ci-ok';
+
+/** How many times the Nightly runs the jobs again that no runner took. */
+export const RUNNER_RETRIES = 3;
+
+/**
+ * A job of a finished Full CI run.
+ * @example
+ * const job: FullCiJob = { name: 'full (macOS-latest)', conclusion: 'cancelled', started: false };
+ */
+export interface FullCiJob {
+	readonly name: string;
+	readonly conclusion: string | null;
+	/** Whether a runner took the job. */
+	readonly started: boolean;
+}
+
+/**
+ * A finished attempt of a Full CI run.
+ * @example
+ * const run: FinishedFullCi = { conclusion: 'success', attempt: 1, jobs: [] };
+ */
+export interface FinishedFullCi {
+	readonly conclusion: string | null;
+	/** Which attempt of the run it is, starting at 1. */
+	readonly attempt: number;
+	readonly jobs: readonly FullCiJob[];
+}
+
+/**
+ * Tells whether the Nightly runs the failed jobs of a Full CI run again
+ * (rule 33). It does when the run failed only because no runner took some of
+ * its jobs: GitHub cancels a job that it finds no runner for, which says
+ * nothing about the code but would stop the Release PRs of the line. A run in
+ * which another job failed stands, since it would fail again, and so does one
+ * that still finds no runner after {@link RUNNER_RETRIES} retries.
+ * @param run - The finished attempt
+ * @returns Whether to run its failed jobs again
+ * @example
+ * const jobs = [{ name: 'full (macOS-latest)', conclusion: 'cancelled', started: false }];
+ * needsRunnerRetry({ conclusion: 'failure', attempt: 1, jobs }); // true
+ */
+export function needsRunnerRetry(run: FinishedFullCi): boolean {
+	if (run.conclusion !== 'failure' || run.attempt > RUNNER_RETRIES) {
+		return false;
+	}
+	const failed = run.jobs.filter(
+		({ name, conclusion, started }) =>
+			conclusion !== 'success' &&
+			conclusion !== 'skipped' &&
+			// It ran, and failed because of the others.
+			!(name === FULL_CI_OK_JOB && started),
+	);
+	return (
+		failed.length > 0 &&
+		failed.every(({ conclusion, started }) => conclusion === 'cancelled' && !started)
+	);
+}
+
 /** How long without a successful run of the Nightly workflow before it counts as stopped. */
 export const NIGHTLY_STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
