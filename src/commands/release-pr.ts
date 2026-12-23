@@ -15,6 +15,7 @@ import { baselineTag } from '../baseline-tag.js';
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
 import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/repo.js';
+import { PACKAGE_VERSION } from '../io/version.js';
 import { isBlocked, isStale } from '../nightly.js';
 import { isPublishLeftOver } from '../publish-left-over.js';
 import { decideReleasePr } from '../release-pr-decision.js';
@@ -65,7 +66,7 @@ export function lineMarker(branch: string): string {
 /**
  * Reads a value marker from a Release PR body.
  * @param body - The body
- * @param name - The marker name (`fingerprint`, `promote`)
+ * @param name - The marker name (`fingerprint`, `generator`, `promote`)
  * @returns The value, or `null`
  * @example
  * markerValue('<!-- release-automation:promote:rc -->', 'promote'); // 'rc'
@@ -228,6 +229,7 @@ export async function releasePrCommand(options: {
 			now,
 			manual: options.manual,
 			fingerprint: content.fingerprint,
+			generator: PACKAGE_VERSION,
 			userFacingSince:
 				content.carriers[0] === undefined
 					? null
@@ -371,6 +373,7 @@ async function describeOpenPr(
 	return {
 		number: pr.number,
 		fingerprint: markerValue(pr.body, 'fingerprint') ?? '',
+		generator: markerValue(pr.body, 'generator'),
 		approvals: approvals.length,
 		approvedAt,
 		baseUpdatedSinceApproval: approvedAt !== null && baseTime > approvedAt.getTime(),
@@ -509,6 +512,7 @@ function releaseBody(input: {
 	return [
 		lineMarker(input.line.branch),
 		`<!-- release-automation:fingerprint:${input.fingerprint} -->`,
+		`<!-- release-automation:generator:${PACKAGE_VERSION} -->`,
 		...(input.promote === null
 			? []
 			: [`<!-- release-automation:promote:${input.promote} -->`]),

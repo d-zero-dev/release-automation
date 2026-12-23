@@ -141,6 +141,44 @@ describe('an open Release PR', () => {
 		});
 	});
 
+	test('without approval is generated again by another version of the generator', () => {
+		const openPr = {
+			number: 1,
+			fingerprint: 'f1',
+			generator: '0.1.0',
+			approvedAt: null,
+			baseUpdatedSinceApproval: false,
+		};
+		const upToDate = { action: 'none', reason: 'up-to-date' };
+		expect(decideReleasePr({ ...base, openPr, generator: '0.1.0' })).toEqual(upToDate);
+		expect(decideReleasePr({ ...base, openPr, generator: '0.1.1' })).toEqual({
+			action: 'update',
+		});
+		expect(
+			decideReleasePr({
+				...base,
+				openPr: { ...openPr, generator: null },
+				generator: '0.1.1',
+			}),
+		).toEqual({ action: 'update' });
+	});
+
+	test('with approval stays as it is, whatever version generated it', () => {
+		expect(
+			decideReleasePr({
+				...base,
+				generator: '0.1.1',
+				openPr: {
+					number: 1,
+					fingerprint: 'f1',
+					generator: '0.1.0',
+					approvedAt: hoursAgo(2),
+					baseUpdatedSinceApproval: false,
+				},
+			}),
+		).toEqual({ action: 'none', reason: 'frozen' });
+	});
+
 	test('with approval is frozen', () => {
 		expect(
 			decideReleasePr({
