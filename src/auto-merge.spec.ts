@@ -6,7 +6,9 @@ import {
 	canAutoMerge,
 	isCleanStatusRefusal,
 	isWorkflowRefusal,
+	mustStopAutoMerge,
 	needsAutoMerge,
+	waitsForApprovals,
 } from './auto-merge.js';
 
 describe('needsAutoMerge', () => {
@@ -56,6 +58,38 @@ describe('isCleanStatusRefusal', () => {
 
 	test('a value that is not an error is not a refusal to ignore', () => {
 		expect(isCleanStatusRefusal('is in clean status')).toBe(false);
+	});
+});
+
+describe('auto-merge that waits for approvals', () => {
+	test('a Release PR that waits is left without auto-merge', () => {
+		const open = { collaborative: true, state: 'open', autoMerge: null };
+		expect(needsAutoMerge({ ...open, waiting: true })).toBe(false);
+		expect(needsAutoMerge({ ...open, waiting: false })).toBe(true);
+	});
+
+	test('auto-merge that is on already is turned off while the Release PR waits', () => {
+		const open = { state: 'open', autoMerge: {} };
+		expect(mustStopAutoMerge({ ...open, waiting: true })).toBe(true);
+		expect(mustStopAutoMerge({ ...open, waiting: false })).toBe(false);
+		expect(mustStopAutoMerge({ ...open, autoMerge: null, waiting: true })).toBe(false);
+		expect(mustStopAutoMerge({ ...open, state: 'closed', waiting: true })).toBe(false);
+	});
+
+	test('on a branch that ordinary pull requests enter too, a Release PR waits for its second approval', () => {
+		const shared = { sameBranch: true, releaseApprovals: 2 } as const;
+		expect(waitsForApprovals({ ...shared, approvals: 0 })).toBe(true);
+		expect(waitsForApprovals({ ...shared, approvals: 1 })).toBe(true);
+		expect(waitsForApprovals({ ...shared, approvals: 2 })).toBe(false);
+	});
+
+	test('GitHub holds the merge where the branch asks for as many approvals', () => {
+		expect(
+			waitsForApprovals({ sameBranch: false, releaseApprovals: 2, approvals: 0 }),
+		).toBe(false);
+		expect(
+			waitsForApprovals({ sameBranch: true, releaseApprovals: 1, approvals: 0 }),
+		).toBe(false);
 	});
 });
 

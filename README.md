@@ -68,6 +68,8 @@ yarn add -D @d-zero/release-automation@<version>
 
 待つものが残っていない PR では、GitHub が auto-merge の有効化を断るので、その場でマージする。必須のチェックがないブランチと、`release-pr-verified`が成功していない Release PR では、マージしない。`.github/workflows/`のファイルを変える PR で、Release App に`workflows`の権限がないために GitHub が断ったときは、人がマージする。
 
+Release PR の auto-merge は、`release-pr`も有効にする。ただし、開発と公開を同じブランチで行う系列で2つの承認が要るときは、そろうまで有効にせず、有効になっていれば解除する。
+
 ### `audit-report`
 
 `--file`には`yarn npm audit --all --recursive --json`の標準出力を、`--exit-code`にはその終了コードを渡す。非推奨パッケージの告知は脆弱性ではないので数えない。

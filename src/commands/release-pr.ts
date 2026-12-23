@@ -5,7 +5,12 @@ import type { Promotion } from '../next-version.js';
 import type { OpenReleasePr } from '../release-pr-decision.js';
 import type { PublishMode } from '../types.js';
 
-import { isCleanStatusRefusal, needsAutoMerge } from '../auto-merge.js';
+import {
+	isCleanStatusRefusal,
+	mustStopAutoMerge,
+	needsAutoMerge,
+	waitsForApprovals,
+} from '../auto-merge.js';
 import { baselineTag } from '../baseline-tag.js';
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
@@ -27,7 +32,7 @@ import {
 	summary,
 } from './context.js';
 import { generateRelease } from './generate.js';
-import { enableAutoMerge, readPullRequest } from './pull-request.js';
+import { disableAutoMerge, enableAutoMerge, readPullRequest } from './pull-request.js';
 import { nightlyAddedAt, nightlyRuns, successfulNightlies } from './runs.js';
 
 /** The label of a pull request that fixes a vulnerability. */
@@ -139,7 +144,7 @@ export async function releasePrCommand(options: {
 	const now = new Date();
 	const git = localGit();
 	const gh = github('RELEASE_APP_TOKEN');
-	const { lines, collaborative } = classifiedLines(git, now);
+	const { lines, collaborative, releaseApprovals } = classifiedLines(git, now);
 	const mode = publishModeAt(git, 'origin/dev');
 	const linesFile = readLinesFile(git, 'origin/dev');
 	const targets =
@@ -242,24 +247,35 @@ export async function releasePrCommand(options: {
 			continue;
 		}
 
+		const waits = (approvals: number) =>
+			waitsForApprovals({
+				sameBranch: line.branch === line.publishBranch,
+				releaseApprovals,
+				approvals,
+			});
 		// Enabling auto-merge when the PR is opened can fail (GitHub refuses it
 		// while the PR can already be merged), and a run that finds the PR up to
 		// date does nothing else, so the PR is checked on every run.
-		if (
-			open !== null &&
-			decision.action !== 'replace' &&
-			needsAutoMerge({ collaborative, state: open.state, autoMerge: open.auto_merge })
-		) {
-			try {
-				await enableAutoMerge(gh, open.node_id);
-				await summary(`${line.branch}: enabled auto-merge on #${open.number}`);
-			} catch (error) {
-				if (!isCleanStatusRefusal(error)) {
-					throw error;
-				}
+		if (open !== null && decision.action !== 'replace') {
+			const { state, auto_merge: autoMerge } = open;
+			const waiting = waits(openPr?.approvals ?? 0);
+			if (mustStopAutoMerge({ state, autoMerge, waiting })) {
+				await disableAutoMerge(gh, open.node_id);
 				await summary(
-					`${line.branch}: auto-merge not enabled on #${open.number}: it can be merged already`,
+					`${line.branch}: disabled auto-merge on #${open.number} until it has ${releaseApprovals} approvals`,
 				);
+			} else if (needsAutoMerge({ collaborative, state, autoMerge, waiting })) {
+				try {
+					await enableAutoMerge(gh, open.node_id);
+					await summary(`${line.branch}: enabled auto-merge on #${open.number}`);
+				} catch (error) {
+					if (!isCleanStatusRefusal(error)) {
+						throw error;
+					}
+					await summary(
+						`${line.branch}: auto-merge not enabled on #${open.number}: it can be merged already`,
+					);
+				}
 			}
 		}
 		if (decision.action === 'none') {
@@ -317,7 +333,14 @@ export async function releasePrCommand(options: {
 		await gh.rest('POST', `/repos/{repo}/issues/${pr.number}/labels`, {
 			labels: [RELEASE_LABEL],
 		});
-		if (collaborative) {
+		if (
+			needsAutoMerge({
+				collaborative,
+				state: pr.state,
+				autoMerge: pr.auto_merge,
+				waiting: waits(0),
+			})
+		) {
 			await enableAutoMerge(gh, pr.node_id);
 		}
 		await summary(`${line.branch}: opened #${pr.number}`);
@@ -331,13 +354,13 @@ export async function releasePrCommand(options: {
  * @param gh - The client
  * @param git - Git access
  * @param pr - The open Release PR
- * @returns What the decision reads about it
+ * @returns What the decision reads about it, and how many people approve it
  */
 async function describeOpenPr(
 	gh: GitHub,
 	git: LocalGit,
 	pr: PullRequest,
-): Promise<OpenReleasePr> {
+): Promise<OpenReleasePr & { readonly approvals: number }> {
 	const { approvedAt: approvals } = await readPullRequest(gh, pr.number);
 	const approvedAt =
 		approvals.length === 0
@@ -348,6 +371,7 @@ async function describeOpenPr(
 	return {
 		number: pr.number,
 		fingerprint: markerValue(pr.body, 'fingerprint') ?? '',
+		approvals: approvals.length,
 		approvedAt,
 		baseUpdatedSinceApproval: approvedAt !== null && baseTime > approvedAt.getTime(),
 	};

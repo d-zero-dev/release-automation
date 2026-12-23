@@ -120,6 +120,20 @@ export async function enableAutoMerge(
 }
 
 /**
+ * Disables auto-merge on a pull request.
+ * @param gh - The client
+ * @param id - The GraphQL id of the pull request
+ * @example
+ * await disableAutoMerge(gh, (await readPullRequest(gh, 42)).id);
+ */
+export async function disableAutoMerge(gh: GitHub, id: string): Promise<void> {
+	await gh.graphql(
+		'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }',
+		{ id },
+	);
+}
+
+/**
  * Tells whether a Release PR passed the check that the automation generated
  * it. Only `main` requires that check, and the publish refuses a release
  * without it, after the merge.

@@ -72,6 +72,34 @@ export function canAutoMerge(
 }
 
 /**
+ * Tells whether auto-merge of a Release PR waits until people approved it.
+ * GitHub takes one number of approvals per branch. On `main`, which only
+ * Release PRs enter, it is the number a Release PR needs, and GitHub holds the
+ * merge. A line that is developed and published on the same branch asks for the
+ * one approval of an ordinary pull request there, so with auto-merge enabled a
+ * Release PR that needs two would merge after the first.
+ * @param input - The Release PR
+ * @param input.sameBranch - Whether the line is developed on the branch it is published from
+ * @param input.releaseApprovals - How many people approve a Release PR
+ * @param input.approvals - How many people approve this one
+ * @returns Whether auto-merge stays off for now
+ * @example
+ * waitsForApprovals({ sameBranch: true, releaseApprovals: 2, approvals: 1 }); // true
+ * waitsForApprovals({ sameBranch: false, releaseApprovals: 2, approvals: 1 }); // false
+ */
+export function waitsForApprovals(input: {
+	readonly sameBranch: boolean;
+	readonly releaseApprovals: ReleaseApprovals;
+	readonly approvals: number;
+}): boolean {
+	return (
+		input.sameBranch &&
+		input.releaseApprovals > 1 &&
+		input.approvals < input.releaseApprovals
+	);
+}
+
+/**
  * Decides whether auto-merge has to be enabled on a Release PR that already
  * exists. In a collaborative repository a Release PR merges by itself once it
  * has its approval and Full CI (rule 21), so every open Release PR needs
@@ -80,11 +108,12 @@ export function canAutoMerge(
  * `main` that has no ruleset yet. The PR then stays without auto-merge, and
  * the runs that follow find it up to date and do nothing. Enabling it again
  * on every run fixes that. A solo maintainer merges by hand, so nothing is
- * enabled.
+ * enabled, nor is it while the PR {@link waitsForApprovals}.
  * @param input - What the pull request shows
  * @param input.collaborative - Whether the repository has more than one code owner
  * @param input.state - The state of the pull request (`open`, `closed`)
  * @param input.autoMerge - The `auto_merge` of the pull request: `null` while it is not enabled
+ * @param input.waiting - Whether auto-merge waits for approvals
  * @returns Whether to enable auto-merge
  * @example
  * needsAutoMerge({ collaborative: true, state: 'open', autoMerge: null }); // true
@@ -95,8 +124,35 @@ export function needsAutoMerge(input: {
 	readonly collaborative: boolean;
 	readonly state: string;
 	readonly autoMerge: object | null;
+	readonly waiting?: boolean;
 }): boolean {
-	return input.collaborative && input.state === 'open' && input.autoMerge === null;
+	return (
+		input.collaborative &&
+		input.state === 'open' &&
+		input.autoMerge === null &&
+		input.waiting !== true
+	);
+}
+
+/**
+ * Decides whether auto-merge has to be turned off on a Release PR that
+ * {@link waitsForApprovals}. It is on when it was enabled before the PR
+ * waited: the PR lost an approval since, or the line needs more of them now.
+ * The PR would merge with too few approvals.
+ * @param input - What the pull request shows
+ * @param input.state - The state of the pull request (`open`, `closed`)
+ * @param input.autoMerge - The `auto_merge` of the pull request: `null` while it is not enabled
+ * @param input.waiting - Whether auto-merge waits for approvals
+ * @returns Whether to disable auto-merge
+ * @example
+ * mustStopAutoMerge({ state: 'open', autoMerge: {}, waiting: true }); // true
+ */
+export function mustStopAutoMerge(input: {
+	readonly state: string;
+	readonly autoMerge: object | null;
+	readonly waiting: boolean;
+}): boolean {
+	return input.state === 'open' && input.autoMerge !== null && input.waiting;
 }
 
 /**
