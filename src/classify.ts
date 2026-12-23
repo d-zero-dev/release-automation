@@ -6,6 +6,7 @@ import type {
 	MaintenancePhase,
 	PrereleaseId,
 	PublishMode,
+	ReleaseApprovals,
 	ReviewMode,
 } from './types.js';
 
@@ -124,7 +125,13 @@ export interface Finding {
  */
 export interface Classification {
 	readonly publishMode: PublishMode | null;
-	readonly review: { readonly mode: ReviewMode; readonly approvals: 0 | 1 } | null;
+	/** The review mode, or `null` without code owners. */
+	readonly review: {
+		readonly mode: ReviewMode;
+		/** How many people approve a pull request that is not a Release PR. */
+		readonly approvals: 1;
+		readonly releaseApprovals: ReleaseApprovals;
+	} | null;
 	/** The age gate setting the package manager takes, or `null` when it supports none. */
 	readonly ageGate: {
 		readonly file: string;
@@ -556,21 +563,22 @@ function decidePublishMode(facts: RepoFacts): PublishMode {
 }
 
 /**
- * A team owner (`@org/team`) counts as more than one person.
+ * A team owner (`@org/team`) counts as three people: the file does not say how
+ * many it has, and that asks for the most approvals.
  * @param codeowners - The owners, or `null` without the file
- * @returns The review mode and the number of approvals, or `null` without owners
+ * @returns The review mode and the numbers of approvals, or `null` without owners
  */
-function decideReview(
-	codeowners: readonly string[] | null,
-): { mode: ReviewMode; approvals: 0 | 1 } | null {
-	const owners = codeowners === null ? [] : [...new Set(codeowners)];
-	if (owners.length === 0) {
+function decideReview(codeowners: readonly string[] | null): Classification['review'] {
+	let people = 0;
+	for (const owner of new Set(codeowners)) {
+		people += owner.includes('/') ? 3 : 1;
+	}
+	if (people === 0) {
 		return null;
 	}
-	const collaborative = owners.length > 1 || owners.some((owner) => owner.includes('/'));
-	return collaborative
-		? { mode: 'collaborative', approvals: 1 }
-		: { mode: 'solo', approvals: 0 };
+	return people === 1
+		? { mode: 'solo', approvals: 1, releaseApprovals: 0 }
+		: { mode: 'collaborative', approvals: 1, releaseApprovals: people === 2 ? 1 : 2 };
 }
 
 /**

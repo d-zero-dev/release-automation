@@ -84,6 +84,15 @@ export type PublishMode = 'lerna-fixed' | 'lerna-independent' | 'npm-single' | '
 export type ReviewMode = 'collaborative' | 'solo';
 
 /**
+ * How many people approve a Release PR (rule 21), decided by the number of
+ * code owners: two with three or more, one with two, none for a solo
+ * maintainer, who merges it by hand.
+ * @example
+ * const approvals: ReleaseApprovals = 2;
+ */
+export type ReleaseApprovals = 0 | 1 | 2;
+
+/**
  * The prerelease identifiers a version may carry.
  * @example
  * PRERELEASE_IDS.includes('beta'); // true
