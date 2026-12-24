@@ -27,7 +27,7 @@ export function classifyCommand(options: { readonly json: boolean }): number {
 	} else {
 		const out = [
 			`publish mode: ${result.publishMode ?? '-'}`,
-			`review: ${result.review === null ? '-' : `${result.review.mode} (approvals: ${result.review.approvals})`}`,
+			`review: ${result.review === null ? '-' : `${result.review.mode} (approvals: ${result.review.approvals}, Release PR: ${result.review.releaseApprovals})`}`,
 			`age gate: ${result.ageGate === null ? 'not supported' : `${result.ageGate.file} ${result.ageGate.key}: ${result.ageGate.value}`}`,
 			'lines:',
 			...result.lines.map(

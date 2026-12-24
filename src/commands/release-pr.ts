@@ -5,16 +5,22 @@ import type { Promotion } from '../next-version.js';
 import type { OpenReleasePr } from '../release-pr-decision.js';
 import type { PublishMode } from '../types.js';
 
-import { isCleanStatusRefusal, needsAutoMerge } from '../auto-merge.js';
+import {
+	isCleanStatusRefusal,
+	mustStopAutoMerge,
+	needsAutoMerge,
+	waitsForApprovals,
+} from '../auto-merge.js';
 import { baselineTag } from '../baseline-tag.js';
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
 import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/repo.js';
+import { PACKAGE_VERSION } from '../io/version.js';
 import { isBlocked, isStale } from '../nightly.js';
 import { isPublishLeftOver } from '../publish-left-over.js';
-import { decideReleasePr } from '../release-pr-decision.js';
+import { decideReleasePr, promotionFor } from '../release-pr-decision.js';
 import { releaseContent } from '../release-content.js';
-import { DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
+import { CURRENT_BRANCH, DEFAULT_SECURITY_BATCH_MINUTES } from '../types.js';
 
 import {
 	classifiedLines,
@@ -27,7 +33,8 @@ import {
 	summary,
 } from './context.js';
 import { generateRelease } from './generate.js';
-import { nightlyAddedAt, nightlyRuns } from './runs.js';
+import { disableAutoMerge, enableAutoMerge, readPullRequest } from './pull-request.js';
+import { nightlyAddedAt, nightlyRuns, successfulNightlies } from './runs.js';
 
 /** The label of a pull request that fixes a vulnerability. */
 export const SECURITY_LABEL = 'security';
@@ -59,7 +66,7 @@ export function lineMarker(branch: string): string {
 /**
  * Reads a value marker from a Release PR body.
  * @param body - The body
- * @param name - The marker name (`fingerprint`, `promote`)
+ * @param name - The marker name (`fingerprint`, `generator`, `promote`)
  * @returns The value, or `null`
  * @example
  * markerValue('<!-- release-automation:promote:rc -->', 'promote'); // 'rc'
@@ -138,7 +145,7 @@ export async function releasePrCommand(options: {
 	const now = new Date();
 	const git = localGit();
 	const gh = github('RELEASE_APP_TOKEN');
-	const { lines, collaborative } = classifiedLines(git, now);
+	const { lines, collaborative, releaseApprovals } = classifiedLines(git, now);
 	const mode = publishModeAt(git, 'origin/dev');
 	const linesFile = readLinesFile(git, 'origin/dev');
 	const targets =
@@ -157,21 +164,28 @@ export async function releasePrCommand(options: {
 	);
 
 	const nightlyAdded = await nightlyAddedAt(gh);
-	const skipped: string[] = [];
-	for (const line of targets) {
-		const runs = await nightlyRuns(gh, line.branch);
-		if (isStale(runs, now, nightlyAdded)) {
+	const nightlies = nightlyAdded === undefined ? [] : await successfulNightlies(gh);
+	if (isStale(nightlies, now, nightlyAdded)) {
+		await summary('The Nightly has not succeeded for two days');
+		if (!options.dryRun) {
+			// The schedule runs on the default branch and covers every line, so
+			// there is one Issue for the repository, under the marker of that branch.
+			const marker = `<!-- release-automation:nightly-stale:${CURRENT_BRANCH} -->`;
 			await ensureIssue(
 				gh,
 				{
-					marker: `<!-- release-automation:nightly-stale:${line.branch} -->`,
-					title: `The Nightly of ${line.branch} stopped running`,
-					body: `<!-- release-automation:nightly-stale:${line.branch} -->\n\nNo Nightly of \`${line.branch}\` finished in the last two days. GitHub disables the schedule of a public repository after 60 days without activity; enable the Nightly workflow again in the Actions tab, then close this Issue.\n`,
+					marker,
+					title: 'The Nightly has not succeeded for two days',
+					body: `${marker}\n\nNo run of the Nightly workflow that its schedule or a person started succeeded in the last two days. Either its runs fail, or GitHub disabled the schedule, as it does in a public repository after 60 days without activity. Look at the workflow in the Actions tab, fix it or enable it again, then close this Issue.\n`,
 				},
 				[],
 			);
 		}
+	}
 
+	const skipped: string[] = [];
+	for (const line of targets) {
+		const runs = await nightlyRuns(gh, line.branch);
 		let baseline: string;
 		try {
 			baseline = baselineOf(git, line, mode);
@@ -215,6 +229,7 @@ export async function releasePrCommand(options: {
 			now,
 			manual: options.manual,
 			fingerprint: content.fingerprint,
+			generator: PACKAGE_VERSION,
 			userFacingSince:
 				content.carriers[0] === undefined
 					? null
@@ -234,24 +249,35 @@ export async function releasePrCommand(options: {
 			continue;
 		}
 
+		const waits = (approvals: number) =>
+			waitsForApprovals({
+				sameBranch: line.branch === line.publishBranch,
+				releaseApprovals,
+				approvals,
+			});
 		// Enabling auto-merge when the PR is opened can fail (GitHub refuses it
 		// while the PR can already be merged), and a run that finds the PR up to
 		// date does nothing else, so the PR is checked on every run.
-		if (
-			open !== null &&
-			decision.action !== 'replace' &&
-			needsAutoMerge({ collaborative, state: open.state, autoMerge: open.auto_merge })
-		) {
-			try {
-				await enableAutoMerge(gh, open.node_id);
-				await summary(`${line.branch}: enabled auto-merge on #${open.number}`);
-			} catch (error) {
-				if (!isCleanStatusRefusal(error)) {
-					throw error;
-				}
+		if (open !== null && decision.action !== 'replace') {
+			const { state, auto_merge: autoMerge } = open;
+			const waiting = waits(openPr?.approvals ?? 0);
+			if (mustStopAutoMerge({ state, autoMerge, waiting })) {
+				await disableAutoMerge(gh, open.node_id);
 				await summary(
-					`${line.branch}: auto-merge not enabled on #${open.number}: it can be merged already`,
+					`${line.branch}: disabled auto-merge on #${open.number} until it has ${releaseApprovals} approvals`,
 				);
+			} else if (needsAutoMerge({ collaborative, state, autoMerge, waiting })) {
+				try {
+					await enableAutoMerge(gh, open.node_id);
+					await summary(`${line.branch}: enabled auto-merge on #${open.number}`);
+				} catch (error) {
+					if (!isCleanStatusRefusal(error)) {
+						throw error;
+					}
+					await summary(
+						`${line.branch}: auto-merge not enabled on #${open.number}: it can be merged already`,
+					);
+				}
 			}
 		}
 		if (decision.action === 'none') {
@@ -271,7 +297,11 @@ export async function releasePrCommand(options: {
 			}
 		}
 
-		const promote = options.manual ? options.promote : null;
+		const promote = promotionFor({
+			asked: options.manual ? options.promote : null,
+			action: decision.action,
+			stated: markerValue(open?.body ?? null, 'promote'),
+		});
 		const result = await pushRelease({
 			git,
 			gh,
@@ -309,7 +339,14 @@ export async function releasePrCommand(options: {
 		await gh.rest('POST', `/repos/{repo}/issues/${pr.number}/labels`, {
 			labels: [RELEASE_LABEL],
 		});
-		if (collaborative) {
+		if (
+			needsAutoMerge({
+				collaborative,
+				state: pr.state,
+				autoMerge: pr.auto_merge,
+				waiting: waits(0),
+			})
+		) {
 			await enableAutoMerge(gh, pr.node_id);
 		}
 		await summary(`${line.branch}: opened #${pr.number}`);
@@ -320,57 +357,28 @@ export async function releasePrCommand(options: {
 }
 
 /**
- * Enables auto-merge (merge commit) on a pull request.
- * @param gh - The client
- * @param nodeId - The GraphQL id of the pull request
- */
-async function enableAutoMerge(gh: GitHub, nodeId: string): Promise<void> {
-	await gh.graphql(
-		'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE }) { clientMutationId } }',
-		{ id: nodeId },
-	);
-}
-
-/**
  * @param gh - The client
  * @param git - Git access
  * @param pr - The open Release PR
- * @returns What the decision reads about it
+ * @returns What the decision reads about it, and how many people approve it
  */
 async function describeOpenPr(
 	gh: GitHub,
 	git: LocalGit,
 	pr: PullRequest,
-): Promise<OpenReleasePr> {
-	const reviews = await gh.paginate<{
-		user: { login: string; type: string } | null;
-		state: string;
-		submitted_at: string;
-	}>(`/repos/{repo}/pulls/${pr.number}/reviews`);
-	const latest = new Map<string, { state: string; at: Date }>();
-	for (const review of reviews) {
-		if (
-			review.user === null ||
-			review.user.type !== 'User' ||
-			review.state === 'COMMENTED'
-		) {
-			continue;
-		}
-		latest.set(review.user.login, {
-			state: review.state,
-			at: new Date(review.submitted_at),
-		});
-	}
-	const approvals = [...latest.values()].filter(({ state }) => state === 'APPROVED');
+): Promise<OpenReleasePr & { readonly approvals: number }> {
+	const { approvedAt: approvals } = await readPullRequest(gh, pr.number);
 	const approvedAt =
 		approvals.length === 0
 			? null
-			: new Date(Math.min(...approvals.map(({ at }) => at.getTime())));
+			: new Date(Math.min(...approvals.map((date) => date.getTime())));
 	const baseTime =
 		Number(git.raw('log', '-1', '--format=%ct', `origin/${pr.base.ref}`)) * 1000;
 	return {
 		number: pr.number,
 		fingerprint: markerValue(pr.body, 'fingerprint') ?? '',
+		generator: markerValue(pr.body, 'generator'),
+		approvals: approvals.length,
 		approvedAt,
 		baseUpdatedSinceApproval: approvedAt !== null && baseTime > approvedAt.getTime(),
 	};
@@ -508,6 +516,7 @@ function releaseBody(input: {
 	return [
 		lineMarker(input.line.branch),
 		`<!-- release-automation:fingerprint:${input.fingerprint} -->`,
+		`<!-- release-automation:generator:${PACKAGE_VERSION} -->`,
 		...(input.promote === null
 			? []
 			: [`<!-- release-automation:promote:${input.promote} -->`]),

@@ -1,8 +1,14 @@
-import type { NightlyRun } from './nightly.js';
+import type { FullCiJob, NightlyRun } from './nightly.js';
 
 import { describe, expect, test } from 'vitest';
 
-import { isBlocked, isStale, nightlyAction } from './nightly.js';
+import {
+	isBlocked,
+	isStale,
+	needsRunnerRetry,
+	nightlyAction,
+	RUNNER_RETRIES,
+} from './nightly.js';
 
 const NOW = new Date('2026-11-25T00:00:00Z');
 const run = (
@@ -60,4 +66,90 @@ describe('isStale', () => {
 		expect(isStale([run('a', 'success', 49)], NOW, added)).toBe(true);
 		expect(isStale([run('a', 'success', 47)], NOW, added)).toBe(false);
 	});
+});
+
+describe('needsRunnerRetry', () => {
+	const job = (
+		name: string,
+		conclusion: FullCiJob['conclusion'],
+		started = true,
+	): FullCiJob => ({ name, conclusion, started });
+	const linux = job('full (ubuntu-latest)', 'success');
+	const noRunner = job('full (macOS-latest)', 'cancelled', false);
+	const aggregate = job('full-ci-ok', 'failure');
+
+	test('a run that failed only because no runner took a job runs again', () => {
+		expect(
+			needsRunnerRetry({
+				conclusion: 'failure',
+				attempt: 1,
+				jobs: [linux, noRunner, job('test-macos', 'cancelled', false), aggregate],
+			}),
+		).toBe(true);
+	});
+
+	test('a job that failed on its runner decides the run', () => {
+		expect(
+			needsRunnerRetry({
+				conclusion: 'failure',
+				attempt: 1,
+				jobs: [job('full (ubuntu-latest)', 'failure'), noRunner, aggregate],
+			}),
+		).toBe(false);
+	});
+
+	test('a job that was cancelled on its runner is not one without a runner', () => {
+		expect(
+			needsRunnerRetry({
+				conclusion: 'failure',
+				attempt: 1,
+				jobs: [linux, job('full (macOS-latest)', 'cancelled'), aggregate],
+			}),
+		).toBe(false);
+	});
+
+	test('a run whose jobs all succeeded, but for the one that aggregates them, is left as it is', () => {
+		expect(
+			needsRunnerRetry({ conclusion: 'failure', attempt: 1, jobs: [linux, aggregate] }),
+		).toBe(false);
+	});
+
+	test('the job that aggregates them runs again when no runner took it', () => {
+		expect(
+			needsRunnerRetry({
+				conclusion: 'failure',
+				attempt: 1,
+				jobs: [linux, job('full-ci-ok', 'cancelled', false)],
+			}),
+		).toBe(true);
+	});
+
+	test('a skipped job does not count', () => {
+		expect(
+			needsRunnerRetry({
+				conclusion: 'failure',
+				attempt: 1,
+				jobs: [job('smoke', 'skipped', false), noRunner, aggregate],
+			}),
+		).toBe(true);
+	});
+
+	test('stops after the last retry', () => {
+		const jobs = [linux, noRunner, aggregate];
+		expect(
+			needsRunnerRetry({ conclusion: 'failure', attempt: RUNNER_RETRIES, jobs }),
+		).toBe(true);
+		expect(
+			needsRunnerRetry({ conclusion: 'failure', attempt: RUNNER_RETRIES + 1, jobs }),
+		).toBe(false);
+	});
+
+	test.each(['success', 'cancelled', null])(
+		'a run that ended in %s is left as it is',
+		(conclusion) => {
+			expect(
+				needsRunnerRetry({ conclusion, attempt: 1, jobs: [linux, noRunner, aggregate] }),
+			).toBe(false);
+		},
+	);
 });

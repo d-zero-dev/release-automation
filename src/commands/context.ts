@@ -2,6 +2,7 @@ import type { ClassifiedLine } from '../classify.js';
 import type { IssueDraft } from '../issue-body.js';
 import type { GitHub } from '../io/github.js';
 import type { LocalGit } from '../io/git.js';
+import type { ReleaseApprovals } from '../types.js';
 
 import { classify } from '../classify.js';
 import { issuesToRewrite } from '../issue-body.js';
@@ -72,7 +73,7 @@ export function github(tokenVariable: string): GitHub {
  * @param git - Git access
  * @param now - The current time
  * @param rev - The revision the definition is read from; `origin/dev` by default
- * @returns The lines and the review mode
+ * @returns The lines, whether there is more than one code owner, and how many people approve a Release PR
  * @throws {Error} When the classification has errors
  * @example
  * const { lines } = classifiedLines(git, new Date());
@@ -81,14 +82,22 @@ export function classifiedLines(
 	git: LocalGit,
 	now: Date,
 	rev?: string,
-): { lines: readonly ClassifiedLine[]; collaborative: boolean } {
+): {
+	lines: readonly ClassifiedLine[];
+	collaborative: boolean;
+	releaseApprovals: ReleaseApprovals;
+} {
 	const result = classify(readFacts(git, now, rev));
 	if (result.errors.length > 0) {
 		throw new Error(
 			`The repository does not follow the rules yet:\n${result.errors.map((e) => `- ${e.message}`).join('\n')}`,
 		);
 	}
-	return { lines: result.lines, collaborative: result.review?.mode === 'collaborative' };
+	return {
+		lines: result.lines,
+		collaborative: result.review?.mode === 'collaborative',
+		releaseApprovals: result.review?.releaseApprovals ?? 0,
+	};
 }
 
 /**
