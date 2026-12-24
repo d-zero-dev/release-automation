@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (2026-12-24)
+
+- fix: count the settings files that a package ships (c6799ac)
+
 ## 0.2.1 (2026-12-24)
 
 - fix: keep the formatting of renovate.json in the first stable release of a major (5ed3dcd)
