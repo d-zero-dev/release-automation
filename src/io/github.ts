@@ -1,3 +1,7 @@
+import type { HttpResponse, RequestLimits } from './http.js';
+
+import { send } from './http.js';
+
 /**
  * A minimal GitHub REST and GraphQL client for one repository.
  * @example
@@ -27,7 +31,7 @@ export class GitHubError extends Error {
 
 	/**
 	 * @param status - The HTTP status
-	 * @param message - The response body
+	 * @param message - The request and the response body
 	 */
 	constructor(status: number, message: string) {
 		super(`GitHub API ${status}: ${message}`);
@@ -38,17 +42,21 @@ export class GitHubError extends Error {
 const API = 'https://api.github.com';
 
 /**
- * @param options - The token and the repository
+ * A request ends after {@link REQUEST_TIMEOUT_MS}, and a GET is tried again
+ * when GitHub does not answer or answers with a 5xx (see {@link send}).
+ * @param options - The token and the repository, and the limits of a request
  * @param options.token - A token with the permissions the command needs
  * @param options.repository - `owner/name`
  * @returns The client
  * @example
  * createGitHub({ token, repository: process.env.GITHUB_REPOSITORY! });
  */
-export function createGitHub(options: {
-	readonly token: string;
-	readonly repository: string;
-}): GitHub {
+export function createGitHub(
+	options: {
+		readonly token: string;
+		readonly repository: string;
+	} & RequestLimits,
+): GitHub {
 	const headers = {
 		authorization: `Bearer ${options.token}`,
 		accept: 'application/vnd.github+json',
@@ -70,15 +78,22 @@ export function createGitHub(options: {
 		method: string,
 		path: string,
 		body?: unknown,
-	): Promise<Response> {
-		const response = await fetch(url(path), {
-			method,
-			headers:
-				body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
-			...(body === undefined ? {} : { body: JSON.stringify(body) }),
-		});
+	): Promise<HttpResponse> {
+		const response = await send(
+			{
+				name: path,
+				url: url(path),
+				method,
+				headers:
+					body === undefined
+						? headers
+						: { ...headers, 'content-type': 'application/json' },
+				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			},
+			options,
+		);
 		if (!response.ok) {
-			throw new GitHubError(response.status, await response.text());
+			throw new GitHubError(response.status, `${method} ${path}: ${response.text}`);
 		}
 		return response;
 	}
@@ -86,8 +101,7 @@ export function createGitHub(options: {
 	return {
 		repository: options.repository,
 		async rest<T>(method: string, path: string, body?: unknown): Promise<T> {
-			const response = await request(method, path, body);
-			const text = await response.text();
+			const { text } = await request(method, path, body);
 			return (text === '' ? null : JSON.parse(text)) as T;
 		},
 		async paginate<T>(path: string): Promise<T[]> {
@@ -96,8 +110,8 @@ export function createGitHub(options: {
 				`${path}${path.includes('?') ? '&' : '?'}per_page=100`,
 			);
 			while (next !== null) {
-				const response: Response = await request('GET', next);
-				const page = (await response.json()) as T[] | Record<string, unknown>;
+				const response: HttpResponse = await request('GET', next);
+				const page = JSON.parse(response.text) as T[] | Record<string, unknown>;
 				if (Array.isArray(page)) {
 					items.push(...page);
 				} else {
@@ -112,8 +126,8 @@ export function createGitHub(options: {
 			return items;
 		},
 		async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-			const response = await request('POST', '/graphql', { query, variables });
-			const result = (await response.json()) as { data?: T; errors?: unknown[] };
+			const { text } = await request('POST', '/graphql', { query, variables });
+			const result = JSON.parse(text) as { data?: T; errors?: unknown[] };
 			if (result.errors && result.errors.length > 0) {
 				throw new Error(`GitHub GraphQL: ${JSON.stringify(result.errors)}`);
 			}

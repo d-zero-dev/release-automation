@@ -1,3 +1,5 @@
+import { send } from './http.js';
+
 /**
  * What the registry states about a package.
  * @example
@@ -11,7 +13,8 @@ export interface Packument {
 }
 
 /**
- * Reads a package from the npm registry, bypassing caches.
+ * Reads a package from the npm registry, bypassing caches. Tried again when the
+ * registry does not answer or answers with a 5xx (see {@link send}).
  * @param name - The package name
  * @returns Its versions and dist-tags, or `null` when it was never published
  * @throws {Error} For a registry error other than "not found"
@@ -19,7 +22,11 @@ export interface Packument {
  * await fetchPackument('@d-zero/roar');
  */
 export async function fetchPackument(name: string): Promise<Packument | null> {
-	const response = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2F')}`, {
+	const url = `https://registry.npmjs.org/${name.replace('/', '%2F')}`;
+	const response = await send({
+		name: url,
+		url,
+		method: 'GET',
 		headers: { accept: 'application/json', 'cache-control': 'no-cache' },
 	});
 	if (response.status === 404) {
@@ -28,7 +35,7 @@ export async function fetchPackument(name: string): Promise<Packument | null> {
 	if (!response.ok) {
 		throw new Error(`npm registry ${response.status} for ${name}`);
 	}
-	const body = (await response.json()) as {
+	const body = JSON.parse(response.text) as {
 		versions?: Record<string, unknown>;
 		'dist-tags'?: Record<string, string>;
 		time?: Record<string, string>;
