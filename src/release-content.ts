@@ -59,6 +59,9 @@ const NOT_SHIPPED_CONTENT = [
 /** The manifest and the lock file of a crate or a Cargo workspace. */
 const CARGO_FILE = /(?:^|\/)Cargo\.(?:toml|lock)$/;
 
+/** Directories of crates and sources that go into no binary a package ships. */
+const NOT_BUILT = /(?:^|\/)(?:tests|benches|examples|fuzz|xtask)\//;
+
 /** Files npm puts in every tarball, whatever `files` says. */
 const ALWAYS_SHIPPED = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i;
 
@@ -75,7 +78,7 @@ export interface ReleaseContent {
 	readonly fingerprint: string | null;
 	/** The first-parent commits that brought in a counted change, oldest first. */
 	readonly carriers: readonly Commit[];
-	/** The counted changes, as `<package root>/<file>` or `<package root>/package.json#<field>.<key>`. */
+	/** The counted changes: the path of a file, or `<package root>/package.json#<field>.<key>`. */
 	readonly changes: readonly string[];
 }
 
@@ -170,11 +173,12 @@ export function manifestChanges(before: string | null, after: string | null): st
  *   under `src/`, other than Markdown, specs and test data
  * - In `package.json`, the fields in {@link PACKAGE_FIELDS}
  * - What a native binary is built from: `Cargo.toml`, `Cargo.lock`, and the
- *   `src/` and `build.rs` of a crate (a directory with a `Cargo.toml`).
- *   `tests/`, `benches/` and `examples/` do not go into the binary
+ *   `src/` and the `.rs` files of a crate. What is under `tests/`, `benches/`,
+ *   `examples/`, `fuzz/` or `xtask/` does not go into the binary
  *
  * The crates count inside a public package, and also outside `packages/`: a
- * Cargo workspace next to the packages holds what one of them ships.
+ * Cargo workspace next to the packages holds what one of them ships. A crate
+ * under `packages/` that is in no public package does not count.
  *
  * A carrier is a first-parent commit of the branch that brought in a change
  * still present in the cumulative diff, so its date is when the change landed
@@ -293,16 +297,13 @@ function countedChanges(
 ): Set<string> {
 	const keys = new Set<string>();
 	const isCrateInput = crateInputs(git, [from, to]);
-	const wholeRepository =
-		packages.some(({ root }) => root === '') ||
-		[from, to].some((rev) => git.show(rev, 'Cargo.toml') !== null);
-	for (const file of git.diffNames(from, to, wholeRepository ? '.' : 'packages')) {
+	for (const file of git.diffNames(from, to, '.')) {
 		const pkg = packages.find(({ root }) => root === '' || file.startsWith(`${root}/`));
 		if (!pkg) {
 			if (
 				!file.startsWith('packages/') &&
 				!NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(file)) &&
-				isCrateInput(file)
+				isCrateInput('', file)
 			) {
 				keys.add(file);
 			}
@@ -319,7 +320,7 @@ function countedChanges(
 		if (NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(rel))) {
 			continue;
 		}
-		if (rel.startsWith('src/') || !pkg.ignored(rel) || isCrateInput(file)) {
+		if (rel.startsWith('src/') || !pkg.ignored(rel) || isCrateInput(prefix, rel)) {
 			keys.add(`${prefix}${rel}`);
 		}
 	}
@@ -329,28 +330,38 @@ function countedChanges(
 /**
  * Tells the files a native binary is built from.
  * @param git - Read access
- * @param revs - The revisions a `Cargo.toml` is looked for at. Both ends of a diff, so that a removed crate counts
- * @returns A predicate that takes a path relative to the repository
+ * @param revs - The revisions a crate is looked for at. Both ends of a diff, so that a removed crate counts
+ * @returns A predicate that takes the root of a package with its final slash (empty for the repository) and a path in it
  */
-function crateInputs(git: Git, revs: readonly string[]): (file: string) => boolean {
+function crateInputs(
+	git: Git,
+	revs: readonly string[],
+): (root: string, file: string) => boolean {
 	const crates = new Map<string, boolean>();
 	const isCrate = (directory: string) => {
 		const known = crates.get(directory);
 		if (known !== undefined) {
 			return known;
 		}
-		const found = revs.some((rev) => git.show(rev, `${directory}Cargo.toml`) !== null);
+		// A `Cargo.toml` without `[package]` is a workspace, which has no sources.
+		const found = revs.some((rev) =>
+			/^\s*\[package\]/m.test(git.show(rev, `${directory}Cargo.toml`) ?? ''),
+		);
 		crates.set(directory, found);
 		return found;
 	};
-	return (file) => {
+	return (root, file) => {
 		if (CARGO_FILE.test(file)) {
-			return true;
+			return !NOT_BUILT.test(file);
 		}
-		const directories = [...file.matchAll(/(?<=^|\/)(?:src\/|build\.rs$)/g)].map(
-			(match) => file.slice(0, match.index),
-		);
-		return directories.some((directory) => isCrate(directory));
+		const before = (pattern: RegExp) =>
+			[...file.matchAll(pattern)].map((match) => file.slice(0, match.index));
+		// Whatever is under `src/` may be read into the binary (`include_str!`).
+		const holders = before(/(?<=^|\/)src\//g).filter((dir) => !NOT_BUILT.test(dir));
+		if (file.endsWith('.rs') && !NOT_BUILT.test(file)) {
+			holders.push(...before(/(?<=^|\/)[^/]+/g));
+		}
+		return holders.some((directory) => isCrate(`${root}${directory}`));
 	};
 }
 
