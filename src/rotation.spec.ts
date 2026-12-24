@@ -3,7 +3,12 @@ import type { ClassifiedLine } from './classify.js';
 import { describe, expect, test } from 'vitest';
 
 import { LOCKFILE_STOP_RULE } from './lines-check.js';
-import { eolIssues, isFirstStableOfMajor, withLockfileStop } from './rotation.js';
+import {
+	eolIssues,
+	isFirstStableOfMajor,
+	withLockfileStop,
+	withLockfileStopText,
+} from './rotation.js';
 
 const v3: ClassifiedLine = {
 	branch: 'v3',
@@ -70,5 +75,57 @@ describe('withLockfileStop', () => {
 			},
 		]);
 		expect(withLockfileStop(twice, ['v5'])).toEqual(twice);
+	});
+});
+
+describe('withLockfileStopText', () => {
+	const RENOVATE = `{
+\t"extends": ["config:recommended"],
+\t"packageRules": [
+\t\t{
+\t\t\t"matchDepTypes": ["devDependencies"],
+\t\t\t"description": "a \\"quoted\\" ] and }"
+\t\t}
+\t],
+\t"prHourlyLimit": 0
+}
+`;
+	const RULE = `\t\t{
+\t\t\t"description": "${LOCKFILE_STOP_RULE}",
+\t\t\t"matchBaseBranches": ["v4"],
+\t\t\t"matchUpdateTypes": ["lockFileMaintenance"],
+\t\t\t"enabled": false
+\t\t}`;
+
+	test('adds the rule after the last one and leaves every other line as it is', () => {
+		expect(withLockfileStopText(RENOVATE, ['v4'])).toBe(
+			RENOVATE.replace('\t\t}\n\t],', `\t\t},\n${RULE}\n\t],`),
+		);
+	});
+
+	test('changes only the branches of a rule that is there, and is idempotent', () => {
+		const once = withLockfileStopText(RENOVATE, ['v4']);
+		const twice = withLockfileStopText(once, ['v5']);
+		expect(twice).toBe(once.replace('["v4"]', '["v4", "v5"]'));
+		expect(withLockfileStopText(twice, ['v4', 'v5'])).toBe(twice);
+	});
+
+	test('keeps the indentation of the file', () => {
+		const spaces = RENOVATE.replaceAll('\t', '  ');
+		expect(withLockfileStopText(spaces, ['v4'])).toBe(
+			withLockfileStopText(RENOVATE, ['v4']).replaceAll('\t', '  '),
+		);
+	});
+
+	test.each([
+		['an empty array', '{\n\t"packageRules": []\n}\n'],
+		['no packageRules', '{\n\t"extends": ["a"]\n}\n'],
+		['an empty object', '{}\n'],
+	])('takes %s', (_name, text) => {
+		const result = withLockfileStopText(text, ['v4']);
+		expect(result).toContain(`\t"packageRules": [\n${RULE}\n\t]\n}\n`);
+		expect(JSON.parse(result)).toEqual(
+			withLockfileStop(JSON.parse(text) as Record<string, unknown>, ['v4']),
+		);
 	});
 });

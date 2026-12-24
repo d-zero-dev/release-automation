@@ -1,5 +1,8 @@
 import type { ClassifiedLine } from './classify.js';
 
+import { isDeepStrictEqual } from 'node:util';
+
+import { jsonEntries } from './json-entries.js';
 import { LOCKFILE_STOP_RULE } from './lines-check.js';
 import { parseVersion } from './semver.js';
 import { formatDate } from './support-end.js';
@@ -143,23 +146,119 @@ export function withLockfileStop(
 	renovate: Readonly<Record<string, unknown>>,
 	branches: readonly string[],
 ): Record<string, unknown> {
+	const { rules, index, stopped } = lockfileStop(renovate);
+	const rule = stopRule([...stopped, ...branches]);
+	return {
+		...renovate,
+		packageRules: index === -1 ? [...rules, rule] : rules.with(index, rule),
+	};
+}
+
+/**
+ * Makes the change of {@link withLockfileStop} in the text of `renovate.json`
+ * and leaves the rest of the text as it is.
+ *
+ * The text is not parsed and written again: `JSON.stringify` puts every array
+ * on several lines, the formatters of the repositories put a short one on one
+ * line, and the bot's commit goes through neither. The Release PR would fail
+ * the formatting check, and no one can fix it by hand, because its content has
+ * to equal what the generation gives (see {@link withVersion} for `lerna.json`).
+ * @param text - The text of `renovate.json`
+ * @param branches - The branches to stop
+ * @returns The new text
+ * @throws {Error} When the text is not JSON, or the result does not hold what {@link withLockfileStop} gives
+ * @example
+ * withLockfileStopText(readFileSync('.github/renovate.json', 'utf8'), ['v4']);
+ */
+export function withLockfileStopText(text: string, branches: readonly string[]): string {
+	const renovate = JSON.parse(text) as Record<string, unknown>;
+	const { index, stopped } = lockfileStop(renovate);
+	const indent = /^([\t ]+)"/m.exec(text)?.[1] ?? '\t';
+	const rule = renderRule(stopRule([...stopped, ...branches]), indent);
+	const result = insertRule(text, rule, index, indent);
+	if (!isDeepStrictEqual(JSON.parse(result), withLockfileStop(renovate, branches))) {
+		throw new Error(
+			`renovate.json cannot take the rule "${LOCKFILE_STOP_RULE}" without being written again`,
+		);
+	}
+	return result;
+}
+
+/**
+ * Finds the rule that stops the lock file maintenance.
+ * @param renovate - The parsed `renovate.json`
+ * @returns The package rules, the index of the rule in them (`-1` without one) and the branches it names
+ */
+function lockfileStop(renovate: Readonly<Record<string, unknown>>): {
+	readonly rules: readonly Record<string, unknown>[];
+	readonly index: number;
+	readonly stopped: readonly string[];
+} {
 	const rules = Array.isArray(renovate['packageRules'])
 		? (renovate['packageRules'] as Record<string, unknown>[])
 		: [];
-	const existing = rules.find((rule) => rule['description'] === LOCKFILE_STOP_RULE);
-	const stopped = Array.isArray(existing?.['matchBaseBranches'])
-		? (existing['matchBaseBranches'] as string[])
-		: [];
-	const rule = {
+	const index = rules.findIndex((rule) => rule['description'] === LOCKFILE_STOP_RULE);
+	const branches = rules[index]?.['matchBaseBranches'];
+	return { rules, index, stopped: Array.isArray(branches) ? (branches as string[]) : [] };
+}
+
+/**
+ * @param branches - The branches to stop; repeated ones count once
+ * @returns The rule
+ */
+function stopRule(branches: readonly string[]) {
+	return {
 		description: LOCKFILE_STOP_RULE,
-		matchBaseBranches: [...new Set([...stopped, ...branches])].toSorted(),
+		matchBaseBranches: [...new Set(branches)].toSorted(),
 		matchUpdateTypes: ['lockFileMaintenance'],
 		enabled: false,
 	};
-	return {
-		...renovate,
-		packageRules: existing
-			? rules.map((r) => (r === existing ? rule : r))
-			: [...rules, rule],
-	};
+}
+
+/**
+ * Writes a rule the way the formatters do: a field per line, an array on one line.
+ * @param rule - The rule
+ * @param indent - One level of indentation
+ * @returns The text, without the indentation of its first line
+ */
+function renderRule(rule: Readonly<Record<string, unknown>>, indent: string): string {
+	const fields = Object.entries(rule).map(([key, value]) => {
+		const text = Array.isArray(value)
+			? `[${value.map((item) => JSON.stringify(item)).join(', ')}]`
+			: JSON.stringify(value);
+		return `${indent.repeat(3)}${JSON.stringify(key)}: ${text}`;
+	});
+	return `{\n${fields.join(',\n')}\n${indent.repeat(2)}}`;
+}
+
+/**
+ * @param text - The text of `renovate.json`
+ * @param rule - The rule as {@link renderRule} writes it
+ * @param index - The index of the rule it replaces, or `-1` to add it after the last one
+ * @param indent - One level of indentation
+ * @returns The new text
+ */
+function insertRule(text: string, rule: string, index: number, indent: string): string {
+	const replace = (start: number, end: number, by: string) =>
+		`${text.slice(0, start)}${by}${text.slice(end)}`;
+	const array = `[\n${indent.repeat(2)}${rule}\n${indent}]`;
+	const root = text.indexOf('{');
+	const fields = jsonEntries(text, root);
+	const packageRules = fields.find(({ key }) => key === 'packageRules');
+	if (packageRules === undefined) {
+		const field = `\n${indent}"packageRules": ${array}`;
+		const last = fields.at(-1);
+		return last === undefined
+			? replace(root, text.lastIndexOf('}') + 1, `{${field}\n}`)
+			: replace(last.end, last.end, `,${field}`);
+	}
+	const rules = jsonEntries(text, packageRules.start);
+	const replaced = rules[index];
+	if (replaced !== undefined) {
+		return replace(replaced.start, replaced.end, rule);
+	}
+	const last = rules.at(-1);
+	return last === undefined
+		? replace(packageRules.start, packageRules.end, array)
+		: replace(last.end, last.end, `,\n${indent.repeat(2)}${rule}`);
 }

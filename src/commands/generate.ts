@@ -11,7 +11,7 @@ import { parseCommit } from '../conventional-commit.js';
 import { runShell } from '../io/exec.js';
 import { versionAt } from '../io/repo.js';
 import { nextVersion } from '../next-version.js';
-import { withLockfileStop } from '../rotation.js';
+import { withLockfileStopText } from '../rotation.js';
 import { formatDate } from '../support-end.js';
 import { withVersion } from '../with-version.js';
 
@@ -30,9 +30,9 @@ export type Generated =
  * stable release of a major on the current line, the end of lock file
  * maintenance on the previous lines that turn security-only with it. Does not
  * commit. The same input gives the same tree, apart from the dates in the
- * changelog, so the verification can generate it again and compare. In Lerna
- * fixed mode the formatting of `lerna.json` stays as the repository has it
- * (see {@link withVersion}).
+ * changelog, so the verification can generate it again and compare. The
+ * formatting of `renovate.json`, and of `lerna.json` in Lerna fixed mode, stays
+ * as the repository has it (see {@link withLockfileStopText} and {@link withVersion}).
  * @param input - The line and what to release
  * @param input.git - Git access to the checkout
  * @param input.mode - The publishing mode
@@ -161,13 +161,10 @@ export function generateRelease(input: {
 			.map((other) => other.branch);
 		if (turning.length > 0) {
 			const renovatePath = path.join(cwd, '.github/renovate.json');
-			const text = readFileSync(renovatePath, 'utf8');
-			const indent = /^(\s+)"/m.exec(text)?.[1] ?? '\t';
-			const updated = withLockfileStop(
-				JSON.parse(text) as Record<string, unknown>,
-				turning,
+			writeFileSync(
+				renovatePath,
+				withLockfileStopText(readFileSync(renovatePath, 'utf8'), turning),
 			);
-			writeFileSync(renovatePath, `${JSON.stringify(updated, null, indent)}\n`);
 		}
 	}
 
