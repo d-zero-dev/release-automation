@@ -52,9 +52,15 @@ const NOT_SHIPPED_CONTENT = [
 	/\.md$/i,
 	/\.spec\.[cm]?[jt]sx?$/,
 	/(?:^|\/)(?:__snapshots__|__mocks__|fixtures?|test)\//,
-	/^\.(?:github|husky|claude|yarn|vscode)\//,
-	/^(?:yarn\.lock|pnpm-lock\.yaml|package-lock\.json|\.yarnrc\.yml)$/,
+	/^(?:yarn\.lock|pnpm-lock\.yaml|package-lock\.json)$/,
 ];
+
+/**
+ * What sets up the repository itself. It means that only at the root of the
+ * repository: in a package under `packages/`, these are files it ships, such
+ * as the ones a scaffold copies into a new project.
+ */
+const REPOSITORY_SETUP = [/^\.(?:github|husky|claude|yarn|vscode)\//, /^\.yarnrc\.yml$/];
 
 /** The manifest and the lock file of a crate or a Cargo workspace. */
 const CARGO_FILE = /(?:^|\/)Cargo\.(?:toml|lock)$/;
@@ -302,7 +308,7 @@ function countedChanges(
 		if (!pkg) {
 			if (
 				!file.startsWith('packages/') &&
-				!NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(file)) &&
+				!isLeftOut('', file) &&
 				isCrateInput('', file)
 			) {
 				keys.add(file);
@@ -317,7 +323,7 @@ function countedChanges(
 			}
 			continue;
 		}
-		if (NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(rel))) {
+		if (isLeftOut(pkg.root, rel)) {
 			continue;
 		}
 		if (rel.startsWith('src/') || !pkg.ignored(rel) || isCrateInput(prefix, rel)) {
@@ -325,6 +331,17 @@ function countedChanges(
 		}
 	}
 	return keys;
+}
+
+/**
+ * @param root - The root of a package, empty for the repository
+ * @param file - A path in it
+ * @returns Whether a change to the file never counts
+ */
+function isLeftOut(root: string, file: string): boolean {
+	const patterns =
+		root === '' ? [...NOT_SHIPPED_CONTENT, ...REPOSITORY_SETUP] : NOT_SHIPPED_CONTENT;
+	return patterns.some((pattern) => pattern.test(file));
 }
 
 /**
