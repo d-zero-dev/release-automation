@@ -124,13 +124,13 @@ assert result == 42
 
 - 振る舞いの変更によって影響を*受けるべき*既存テストを特定
 - 影響を受けるテストがない場合、機能が本当に追加的（安全）なのか、既存テストが変更パスのカバレッジを欠いているだけなのかを判断
-- ルート`CLAUDE.md`の「互換性の契約」に挙げたもの（ラベル、マーカー、チェック名等）が変わっていないか。変わっていれば、それを固定するテストと`## 振る舞いの変更`の記述があるか
+- ルート`CLAUDE.md`の「互換性」に挙げたもの（ラベル、マーカー、チェック名等）が変わっていないか。変わっていれば、それを固定するテストと`## 振る舞いの変更`の記述があるか
 
 **提案:** 変わった振る舞いごとに、判定の純粋関数を通して新しい振る舞いを固定するテストを少なくとも1つ追加。
 
 ### 7. 判定ロジックとコマンドの境界
 
-判定は純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`canApproveRenovatePr`等）にあり、ユニットテストで覆われている。`src/commands/`と`src/io/`は git・GitHub API・npm を呼ぶ層で、ユニットテストが無い。
+判定は純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`canApproveRenovatePr`等）にあり、ユニットテストで覆われている。`src/commands/`と`src/io/`は git・GitHub API・npm を呼ぶ層で、ユニットテストは一部にだけある（`src/commands/`のどこにあるかは、ルート`CLAUDE.md`の「プロジェクト構成」）。
 
 **指摘すべきタイミング:**
 
