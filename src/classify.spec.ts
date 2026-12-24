@@ -57,7 +57,9 @@ describe('lines of the repositories as they stand', () => {
 			{ branch: 'v3', role: 'previous', stage: 'stable', phase: 'fixes' },
 		]);
 		expect(result.publishMode).toBe('lerna-fixed');
-		expect(result.review).toEqual({ mode: 'solo', approvals: 0 });
+		// Behavior change: a solo maintainer's pull request needs one approval too, and a Release PR has a number of its own
+		expect(result.review).toEqual({ mode: 'solo', approvals: 1, releaseApprovals: 0 });
+		// expect(result.review).toEqual({ mode: 'solo', approvals: 0 }); // previous
 	});
 
 	test('a branch of a major without a stable release is locked, and a supported major without a branch gets one', () => {
@@ -87,7 +89,13 @@ describe('lines of the repositories as they stand', () => {
 			{ branch: 'dev', role: 'current', phase: null },
 			{ branch: 'v1', role: 'previous', phase: 'fixes' },
 		]);
-		expect(result.review).toEqual({ mode: 'collaborative', approvals: 1 });
+		// Behavior change: the review has the approvals of a Release PR as well
+		expect(result.review).toEqual({
+			mode: 'collaborative',
+			approvals: 1,
+			releaseApprovals: 1,
+		});
+		// expect(result.review).toEqual({ mode: 'collaborative', approvals: 1 }); // previous
 	});
 
 	test('a branch named after the current major is an error, a later one is the next major', () => {
@@ -463,7 +471,21 @@ describe('review mode', () => {
 		expect(classify(facts({ codeowners: ['@org/team'] })).review).toEqual({
 			mode: 'collaborative',
 			approvals: 1,
+			// Behavior change: the review has the approvals of a Release PR as well
+			releaseApprovals: 2,
 		});
+	});
+
+	test.each([
+		[['@alice'], { mode: 'solo', approvals: 1, releaseApprovals: 0 }],
+		[['@alice', '@bob'], { mode: 'collaborative', approvals: 1, releaseApprovals: 1 }],
+		[
+			['@alice', '@bob', '@carol'],
+			{ mode: 'collaborative', approvals: 1, releaseApprovals: 2 },
+		],
+		[['@org/team'], { mode: 'collaborative', approvals: 1, releaseApprovals: 2 }],
+	])('the code owners %j decide the approvals of a Release PR', (codeowners, review) => {
+		expect(classify(facts({ codeowners })).review).toEqual(review);
 	});
 
 	test('the same owner listed twice is one person', () => {

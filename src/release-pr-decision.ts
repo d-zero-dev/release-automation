@@ -1,3 +1,5 @@
+import type { Promotion } from './next-version.js';
+
 /**
  * An open Release PR of the line.
  * @example
@@ -7,6 +9,8 @@ export interface OpenReleasePr {
 	readonly number: number;
 	/** The fingerprint of the release content the PR carries. */
 	readonly fingerprint: string;
+	/** The version of this package that generated the PR; `null` when the PR does not state it. */
+	readonly generator?: string | null;
 	/** When the earliest approval by a person that is still valid was given; `null` without one. */
 	readonly approvedAt: Date | null;
 	/** Whether the target branch moved after {@link approvedAt}. */
@@ -39,6 +43,8 @@ export interface ReleasePrInput {
 	 * reach users since the last release); `null` when there is none.
 	 */
 	readonly fingerprint: string | null;
+	/** The version of this package that runs. */
+	readonly generator?: string | null;
 	/** When the oldest unreleased change that reaches users landed on the line. */
 	readonly userFacingSince: Date | null;
 	/** When each unreleased security fix landed on the line. */
@@ -94,7 +100,9 @@ export const RELEASE_WAIT_MS = 3 * 24 * 60 * 60 * 1000;
  * 2. An approved Release PR is frozen. It is replaced when its target branch
  *    moved or a security fix landed after the approval; the successor waits
  *    while the Nightly of the line fails.
- * 3. An unapproved Release PR is updated when the release content changed.
+ * 3. An unapproved Release PR is updated when the release content changed, or
+ *    when another version of this package generated it: the check that
+ *    generates the release again would find a difference between the two.
  * 4. No new Release PR opens while the Nightly of the line fails.
  * 5. A person's run opens one at once. A scheduled run does not reopen a
  *    release a person declined, gathers security fixes for the batch window,
@@ -129,7 +137,7 @@ export function decideReleasePr(input: ReleasePrInput): ReleasePrDecision {
 	}
 
 	if (pr !== null) {
-		return pr.fingerprint === input.fingerprint
+		return pr.fingerprint === input.fingerprint && pr.generator === input.generator
 			? { action: 'none', reason: 'up-to-date' }
 			: { action: 'update' };
 	}
@@ -158,4 +166,29 @@ export function decideReleasePr(input: ReleasePrInput): ReleasePrDecision {
 		return { action: 'create' };
 	}
 	return { action: 'none', reason: 'waiting' };
+}
+
+/**
+ * Decides which stage a Release PR is generated for. Only a person promotes a
+ * release (rule 29): by asking for it in this run, or by having asked for it
+ * when the PR that is updated now was opened. Closing the PR gives the
+ * promotion up, and a successor of a replaced PR starts without one.
+ * @param input - What a person asked for
+ * @param input.asked - The stage asked for in this run
+ * @param input.action - What happens to the PR
+ * @param input.stated - The stage the open PR states; anything that is not a stage counts as none
+ * @returns The stage, or `null` to stay on the present one
+ * @example
+ * promotionFor({ asked: null, action: 'update', stated: 'stable' }); // 'stable'
+ */
+export function promotionFor(input: {
+	readonly asked: Promotion | null;
+	readonly action: ReleasePrDecision['action'];
+	readonly stated: string | null;
+}): Promotion | null {
+	if (input.asked !== null || input.action !== 'update') {
+		return input.asked;
+	}
+	const { stated } = input;
+	return stated === 'beta' || stated === 'rc' || stated === 'stable' ? stated : null;
 }

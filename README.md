@@ -1,6 +1,6 @@
 # @d-zero/release-automation
 
-D-ZERO のリポジトリ運用ルールが要求する自動処理を実行する CLI。リリース系列の判定、Release PR の生成と検証、公開、Nightly、Renovate の PR の Approve を担う。各リポジトリは devDependencies に入れ、自分のワークフローから呼び出す。
+D-ZERO のリポジトリ運用ルールが要求する自動処理を実行する CLI。リリース系列の判定、Release PR の生成と検証、公開、Nightly、Renovate の PR の Approve、承認された PR の自動マージを担う。各リポジトリは devDependencies に入れ、自分のワークフローから呼び出す。
 
 ## インストール
 
@@ -45,10 +45,30 @@ yarn add -D @d-zero/release-automation@<version>
 | `release-pr [--line] [--manual] [--promote] [--dry-run]`       | 定期実行・手動           | 各系列の Release PR を作成・更新・差し替え、共同開発は auto-merge を有効化   |
 | `verify-release-pr --pr <n>`                                   | `pull_request_target`    | Release PR が自動生成されたものか検証する                                    |
 | `publish [--dry-run]`                                          | 公開ブランチへの push    | Release PR のマージを公開し、`dev`へ反映する                                 |
-| `nightly-dispatch [--force]`                                   | 定期実行                 | 各系列の Full CI を起動する（同じコミットの成功は再利用）                    |
+| `nightly-dispatch [--force] [--wait]`                          | 定期実行                 | 各系列の Full CI を起動する（下記）                                          |
 | `nightly-report`                                               | 定期実行・Full CI 完了時 | `release-blocker`・サポート終了・年齢ゲート例外の Issue を管理する           |
 | `audit-report --line <branch> --file <path> [--exit-code <n>]` | 定期実行                 | 依存の脆弱性の監査結果を系列の Issue にする（下記）                          |
 | `approve-renovate --pr <n>`                                    | `pull_request_target`    | 自動マージ対象の Renovate の PR を Approve する                              |
+| `auto-merge --pr <n>`                                          | PR の承認後              | 人の承認がそろった PR の auto-merge を有効にする（下記）                     |
+
+### `nightly-dispatch`
+
+系列のブランチの先頭が前回の Nightly に成功していれば、Full CI を起動せず、その結果を使う。`--force`はすべての系列で起動する。
+
+`--wait`は、起動した Full CI がすべて終わるまで待つ（最長5時間）。GitHub がランナーを割り当てられずに取り消したジョブだけで失敗したときは、そのジョブを最大3回やり直す。テストなどの失敗はやり直さない。`GITHUB_TOKEN`で起動した Full CI の終了は`workflow_run`で受け取れないので、`nightly-report`は、待った後の同じワークフローで実行する。Full CI が失敗しても、このコマンドは成功で終わる。
+
+### `auto-merge`
+
+系列のブランチと公開ブランチへの PR だけを扱う。承認は、書き込み権限のある人のものだけを数え、App のものは数えない。
+
+| PR                                    | auto-merge を有効にする承認の数                         |
+| ------------------------------------- | ------------------------------------------------------- |
+| Release PR（Release App が作った PR） | コードオーナーが3人以上は2、2人は1、1人なら有効にしない |
+| ほかの PR                             | 1                                                       |
+
+待つものが残っていない PR では、GitHub が auto-merge の有効化を断るので、その場でマージする。必須のチェックがないブランチと、`release-pr-verified`が成功していない Release PR では、マージしない。`.github/workflows/`のファイルを変える PR で、Release App に`workflows`の権限がないために GitHub が断ったときは、人がマージする。
+
+Release PR の auto-merge は、`release-pr`も有効にする。ただし、開発と公開を同じブランチで行う系列で2つの承認が要るときは、そろうまで有効にせず、有効になっていれば解除する。
 
 ### `audit-report`
 
@@ -65,9 +85,9 @@ Issue の本文は監査のたびに書き換わるので、メモはコメン�
 
 ## 環境変数
 
-| 変数                                    | 使うコマンド                                 |
-| --------------------------------------- | -------------------------------------------- |
-| `GITHUB_REPOSITORY`、`GITHUB_TOKEN`     | GitHub を読み書きするすべてのコマンド        |
-| `RELEASE_APP_TOKEN`、`RELEASE_APP_SLUG` | `release-pr`、`verify-release-pr`、`publish` |
-| `PUBLISH_APP_TOKEN`、`PUBLISH_APP_SLUG` | `publish`                                    |
-| `APPROVE_APP_TOKEN`                     | `approve-renovate`                           |
+| 変数                                    | 使うコマンド                                               |
+| --------------------------------------- | ---------------------------------------------------------- |
+| `GITHUB_REPOSITORY`、`GITHUB_TOKEN`     | GitHub を読み書きするすべてのコマンド                      |
+| `RELEASE_APP_TOKEN`、`RELEASE_APP_SLUG` | `release-pr`、`verify-release-pr`、`publish`、`auto-merge` |
+| `PUBLISH_APP_TOKEN`、`PUBLISH_APP_SLUG` | `publish`                                                  |
+| `APPROVE_APP_TOKEN`                     | `approve-renovate`                                         |

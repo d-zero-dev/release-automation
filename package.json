@@ -1,6 +1,6 @@
 {
 	"name": "@d-zero/release-automation",
-	"version": "0.1.4",
+	"version": "0.2.0",
 	"description": "Release lines, Release PRs, nightly gates and publishing for D-ZERO repositories",
 	"author": "D-ZERO",
 	"license": "MIT",
@@ -60,25 +60,25 @@
 		"yaml": "2.9.1"
 	},
 	"devDependencies": {
-		"@d-zero/commitlint-config": "6.0.0-alpha.3",
-		"@d-zero/lint-staged-config": "6.0.0-alpha.3",
+		"@d-zero/commitlint-config": "6.0.0-alpha.4",
+		"@d-zero/lint-staged-config": "6.0.0-alpha.4",
 		"@d-zero/oxlint-config": "6.0.0-alpha.3",
-		"@d-zero/textlint-config": "6.0.0-alpha.3",
-		"@d-zero/tsconfig": "2.0.0",
-		"@types/node": "26.6.11",
+		"@d-zero/textlint-config": "6.0.0-alpha.4",
+		"@d-zero/tsconfig": "2.0.1",
+		"@types/node": "26.6.12",
 		"husky": "9.1.7",
 		"npm-run-all2": "9.1.0",
-		"oxfmt": "0.80.0",
-		"oxlint": "1.95.0",
-		"oxlint-tsgolint": "7.0.2009",
+		"oxfmt": "0.83.0",
+		"oxlint": "1.98.0",
+		"oxlint-tsgolint": "7.1.2000",
 		"textlint": "16.1.4",
-		"typescript": "7.0.2",
-		"vite": "8.4.0",
+		"typescript": "7.1.2",
+		"vite": "8.4.4",
 		"vitest": "5.1.2"
 	},
 	"packageManager": "yarn@4.19.0",
 	"volta": {
-		"node": "26.14.0",
+		"node": "26.15.1",
 		"yarn": "4.19.0"
 	}
 }

@@ -1,8 +1,18 @@
+import type { GitHub } from '../io/github.js';
+
 import { parse as parseYaml } from 'yaml';
 
+import { ageGateIssue, exactVersionEntry } from '../age-gate.js';
 import { auditIssue, auditMarker, auditOutcome, parseAudit } from '../audit.js';
 import { fetchPackument } from '../io/npm.js';
-import { blockerMarker, isBlocked, nightlyAction } from '../nightly.js';
+import {
+	blockerMarker,
+	isBlocked,
+	needsRunnerRetry,
+	nightlyAction,
+	RUNNER_RETRIES,
+} from '../nightly.js';
+import { retry } from '../retry.js';
 import { eolIssues } from '../rotation.js';
 
 import {
@@ -10,55 +20,135 @@ import {
 	classifiedLines,
 	closeIssuesWith,
 	ensureIssue,
-	FULL_CI_WORKFLOW,
 	github,
 	localGit,
 	summary,
 	upsertIssue,
 } from './context.js';
-import { nightlyRuns } from './runs.js';
+import { finishedFullCi, nightlyRuns, startFullCi } from './runs.js';
 
-/** How long a version stays behind the age gate. */
-const AGE_GATE_MS = 3 * 24 * 60 * 60 * 1000;
+/** How often `nightly-dispatch --wait` looks at a run. */
+const POLL_MS = 60_000;
+
+/**
+ * How many times `nightly-dispatch --wait` looks at a run before it gives up:
+ * five hours, so that it ends before GitHub stops the job after six.
+ */
+const POLLS = 300;
 
 /**
  * Starts the Full CI of every line whose head has no successful run yet,
  * by `workflow_dispatch` on the line's branch. A success on the same commit
  * is reused; a failure is run again.
+ *
+ * With `wait`, it returns once the runs it started ended, so that
+ * `nightly-report` can follow in the same workflow: GitHub sends no
+ * `workflow_run` event for a run that `GITHUB_TOKEN` started. Until then it
+ * runs the jobs again that no runner took ({@link needsRunnerRetry}). A Full CI
+ * that fails does not make the command fail; the report opens the Issue.
  * @param options - Flags
  * @param options.force - Run every line, reusing nothing
+ * @param options.wait - Wait for the runs
  * @example
- * await nightlyDispatchCommand({ force: false });
+ * await nightlyDispatchCommand({ force: false, wait: true });
  */
 export async function nightlyDispatchCommand(options: {
 	readonly force: boolean;
+	readonly wait: boolean;
 }): Promise<void> {
 	const git = localGit();
 	const gh = github('GITHUB_TOKEN');
 	const { lines } = classifiedLines(git, new Date());
-	for (const line of lines) {
-		const head = git.sha(`origin/${line.branch}`);
-		const action = nightlyAction(head, await nightlyRuns(gh, line.branch), options.force);
-		if (action === 'run') {
-			await gh.rest(
-				'POST',
-				`/repos/{repo}/actions/workflows/${FULL_CI_WORKFLOW}/dispatches`,
-				{
-					ref: line.branch,
-				},
+	const started: { branch: string; id: number }[] = [];
+	const errors: string[] = [];
+	// A line that fails here must not keep the others from being started, waited for
+	// and reported; the command fails at the end.
+	const failed = (branch: string) => (error: unknown) => {
+		errors.push(`${branch}: ${error instanceof Error ? error.message : String(error)}`);
+	};
+	for (const { branch } of lines) {
+		try {
+			const head = git.sha(`origin/${branch}`);
+			const action = nightlyAction(head, await nightlyRuns(gh, branch), options.force);
+			if (action === 'run') {
+				started.push({ branch, id: await startFullCi(gh, branch) });
+			}
+			await summary(
+				`${branch}: ${action === 'run' ? 'Full CI started' : `reused the success on ${head}`}`,
 			);
+		} catch (error) {
+			failed(branch)(error);
 		}
-		await summary(
-			`${line.branch}: ${action === 'run' ? 'Full CI started' : `reused the success on ${head}`}`,
+	}
+	if (options.wait) {
+		await Promise.all(
+			started.map(({ branch, id }) => watchFullCi(gh, branch, id).catch(failed(branch))),
 		);
 	}
+	if (errors.length > 0) {
+		throw new Error(errors.join('\n'));
+	}
+}
+
+/**
+ * Waits until a Full CI run ended, and runs its failed jobs again while
+ * {@link needsRunnerRetry} asks for it.
+ * @param gh - The client
+ * @param branch - The branch of the line, for the summary
+ * @param id - The id of the run
+ * @param sleep - Waits; replaced in tests
+ * @example
+ * await watchFullCi(gh, 'dev', await startFullCi(gh, 'dev'));
+ */
+export async function watchFullCi(
+	gh: GitHub,
+	branch: string,
+	id: number,
+	sleep: (ms: number) => Promise<void> = (ms) =>
+		new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<void> {
+	let retried = 0;
+	for (let poll = 0; poll < POLLS; poll++) {
+		await sleep(POLL_MS);
+		// One error of the API must not end hours of waiting. Each try reads the run
+		// first: GitHub may have started a retry that it answered with an error.
+		const run = await retry(
+			async () => {
+				const finished = await finishedFullCi(gh, id);
+				// For a moment after a retry, the API still answers with the attempt before it.
+				if (finished === null || finished.attempt === retried) {
+					return null;
+				}
+				if (needsRunnerRetry(finished)) {
+					await gh.rest('POST', `/repos/{repo}/actions/runs/${id}/rerun-failed-jobs`);
+				}
+				return finished;
+			},
+			{ attempts: 5, baseDelayMs: 10_000, sleep },
+		);
+		if (run === null) {
+			continue;
+		}
+		if (!needsRunnerRetry(run)) {
+			await summary(
+				`${branch}: Full CI ended with ${run.conclusion ?? 'no conclusion'} on attempt ${run.attempt}`,
+			);
+			return;
+		}
+		retried = run.attempt;
+		await summary(
+			`${branch}: no runner took a job of attempt ${run.attempt}; running it again (${run.attempt} of ${RUNNER_RETRIES})`,
+		);
+	}
+	await summary(`${branch}: Full CI has not ended; the next Nightly reports its result`);
 }
 
 /**
  * Brings the Issues in line with the state of the lines: a `release-blocker`
  * Issue for each line whose newest Nightly failed (closed again by the
  * automation once one passes), the end-of-support Issues that are due, and
- * an Issue for each age gate exception that is no longer needed.
+ * an Issue for each age gate exception that is no longer needed or is not in
+ * the form rule 68 allows ({@link ageGateIssue}).
  * @example
  * await nightlyReportCommand();
  */
@@ -105,26 +195,11 @@ export async function nightlyReportCommand(): Promise<void> {
 			: ((parseYaml(yarnrc) as { npmPreapprovedPackages?: unknown })
 					.npmPreapprovedPackages ?? []);
 	for (const entry of Array.isArray(approved) ? approved : []) {
-		const match = typeof entry === 'string' ? /^(@?[^@]+)@(\d[^\s]*)$/.exec(entry) : null;
-		if (!match?.[1] || !match[2]) {
-			continue;
-		}
-		const packument = await fetchPackument(match[1]);
-		const published = packument?.times[match[2]];
-		if (
-			published !== undefined &&
-			now.getTime() - new Date(published).getTime() >= AGE_GATE_MS
-		) {
-			const marker = `<!-- release-automation:age-gate:${entry} -->`;
-			await ensureIssue(
-				gh,
-				{
-					marker,
-					title: `Remove the age gate exception for ${entry}`,
-					body: `${marker}\n\n\`${entry}\` was published more than three days ago, so the age gate no longer holds it back. Remove it from \`npmPreapprovedPackages\` in \`.yarnrc.yml\`, check the lockfile, and pass the required CI.\n`,
-				},
-				[],
-			);
+		const exact = exactVersionEntry(entry);
+		const packument = exact === null ? null : await fetchPackument(exact.name);
+		const issue = ageGateIssue(entry, packument, now);
+		if (issue !== null) {
+			await ensureIssue(gh, issue, []);
 		}
 	}
 }
