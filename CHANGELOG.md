@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 (2026-12-24)
+
+- fix: keep the formatting of renovate.json in the first stable release of a major (5ed3dcd)
+- fix: open the rotation Issue with the facts after the release (04a3699)
+- fix: count the Rust sources of a native binary as a change that reaches users (37d30e2)
+- fix: give up on a request that gets no answer, and try a read again (63b77e1)
+- fix: count a Cargo workspace below the root, and no crate of the tests (b9ba226)
+- fix: open one rotation Issue for a release, and stop a release of nothing (f3191f3)
+- fix: keep every part of a token out of the error of a request (d6874e9)
+- fix: label a Release PR that a run left without its label (49dd906)
+
 ## 0.2.0 (2026-12-24)
 
 - fix(github): make full-ci-ok read the result of every job of the run (985d715)

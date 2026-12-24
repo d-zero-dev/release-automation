@@ -1,7 +1,7 @@
 import type { ClassifiedLine } from '../classify.js';
 import type { LocalGit } from '../io/git.js';
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -96,6 +96,25 @@ describe('generateRelease in Lerna fixed mode', () => {
 		);
 	});
 
+	test('stops when lerna finds nothing to give the version to', () => {
+		writeFileSync(path.join(dir, 'lerna.json'), LERNA_JSON);
+		vi.mocked(runShell).mockImplementation(() => {});
+		const result = generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: LINE,
+			lines: [LINE],
+			baseline: 'origin/main',
+			promote: null,
+			now: new Date('2026-12-03T00:00:00Z'),
+		});
+		expect(result).toEqual({
+			ok: false,
+			reason: expect.stringContaining('command.version.forcePublish'),
+		});
+		expect(readFileSync(path.join(dir, 'lerna.json'), 'utf8')).toBe(LERNA_JSON);
+	});
+
 	test('stops before lerna runs when lerna.json cannot take the version', () => {
 		const text = '{"command":{"version":"x"},"version":"5.4.2"}';
 		writeFileSync(path.join(dir, 'lerna.json'), text);
@@ -114,5 +133,45 @@ describe('generateRelease in Lerna fixed mode', () => {
 		});
 		expect(vi.mocked(runShell)).not.toHaveBeenCalled();
 		expect(readFileSync(path.join(dir, 'lerna.json'), 'utf8')).toBe(text);
+	});
+});
+
+describe('generateRelease for the first stable release of a major', () => {
+	test('stops the lock file maintenance of the older line without touching the rest of renovate.json', () => {
+		const renovate = `{
+\t"packageRules": [
+\t\t{
+\t\t\t"matchDepTypes": ["devDependencies"],
+\t\t\t"automerge": true
+\t\t}
+\t]
+}
+`;
+		mkdirSync(path.join(dir, '.github'));
+		writeFileSync(path.join(dir, '.github/renovate.json'), renovate);
+		writeFileSync(
+			path.join(dir, 'lerna.json'),
+			LERNA_JSON.replace('"5.4.2"', '"5.0.0-rc.0"'),
+		);
+		const older = {
+			branch: 'v4',
+			role: 'previous',
+			publishBranch: 'v4',
+			major: 4,
+			phase: 'fixes',
+		} as ClassifiedLine;
+		const result = generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: LINE,
+			lines: [LINE, older],
+			baseline: 'origin/main',
+			promote: 'stable',
+			now: new Date('2026-12-24T00:00:00Z'),
+		});
+		expect(result).toMatchObject({ ok: true, version: '5.0.0' });
+		const written = readFileSync(path.join(dir, '.github/renovate.json'), 'utf8');
+		expect(written.startsWith(renovate.slice(0, renovate.indexOf('\n\t]')))).toBe(true);
+		expect(written).toContain('"matchBaseBranches": ["v4"]');
 	});
 });

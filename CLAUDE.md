@@ -33,8 +33,11 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 コードは3層に分かれている：
 
 - `src/*.ts` — 判定の純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`releaseContent`等）。すべてユニットテストがある
-- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）、リリースの生成が書くファイルの書式（`generate.spec.ts`の Lerna fixed モードの`lerna.json`、`runShell`を差し替える）、手元では起こせない GitHub の応答への対応（`nightly.spec.ts`の Full CI の待機とやり直し、`auto-merge.spec.ts`の承認の数え方と GitHub の拒否。偽の API クライアントを使う）だけにある
-- `src/io/` — git・GitHub API・npm registry とのやり取り
+- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、次のものだけにある
+  - 判定に渡す事実を正しい revision から集める配線：`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、`publish.spec.ts`の`rotationAfter`。偽の git を使う
+  - リリースの生成が書くファイルの書式：`generate.spec.ts`の`lerna.json`（Lerna fixed モード）と`renovate.json`（新メジャーの最初の正式版）。`runShell`を差し替える
+  - 手元では起こせない GitHub の応答への対応：`nightly.spec.ts`の Full CI の待機とやり直し、`auto-merge.spec.ts`の承認の数え方と GitHub の拒否、`context.spec.ts`の Issue の重複の防ぎ方。偽の API クライアントを使う
+- `src/io/` — git・GitHub API・npm registry とのやり取り。ユニットテストは、push の引数、コマンドの失敗と機密の伏せ字、要求の打ち切りとやり直し（`github.spec.ts`は手元のサーバー、`npm.spec.ts`は偽の`fetch`を使う）だけにある
 
 ## コマンド
 
@@ -112,18 +115,18 @@ GitHub や npm に書き込む実行（`--dry-run`なし）は、対象と内容
 
 ## スキル
 
-| スキル          | パス                                      | 用途                                                                                                                                                                         |
-| --------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grill me        | `.claude/skills/grill-me/SKILL.md`        | 計画・設計の前提を掘り下げて合意形成する                                                                                                                                     |
-| Plan review     | `.claude/skills/plan-review/SKILL.md`     | plan モードの計画（impl のフェーズ A）を別コンテキストのサブエージェントがレビューし、判定が「書き直す」なら計画の全体を書き直して再レビューする（`/plan-review`でだけ起動） |
-| Impl            | `.claude/skills/impl/SKILL.md`            | 合意済み計画の実装・検証・持ち越しの Issue 化・PR 作成・マージ後の台帳確認                                                                                                   |
-| Git             | `.claude/skills/git/SKILL.md`             | コミット規約・コミット前コンテンツチェック・破壊的変更の扱い                                                                                                                 |
-| PR              | `.claude/skills/pr/SKILL.md`              | PR 作成フロー（base 追従・本文の節構成・push はユーザー実行・CI 監視）                                                                                                       |
-| Merged          | `.claude/skills/merged/SKILL.md`          | マージ後の手順                                                                                                                                                               |
-| Create issue    | `.claude/skills/create-issue/SKILL.md`    | 原因まで調べて Issue を起票する                                                                                                                                              |
-| npm publish     | `.claude/skills/npm-publish/SKILL.md`     | リリース（Release PR の確認とマージ、昇格の指示、公開の監視と検証、失敗時の復旧）                                                                                            |
-| Major rotation  | `.claude/skills/major-rotation/SKILL.md`  | 系列の移行（次メジャーの開始、正式版化、公開後の整理、旧系列の終了）                                                                                                         |
-| Product Manager | `.claude/skills/product-manager/SKILL.md` | ドキュメント整合チェック、PR レビュー                                                                                                                                        |
-| QA Engineer     | `.claude/skills/qa-engineer/SKILL.md`     | テスト品質チェック                                                                                                                                                           |
+| スキル          | パス                                      | 用途                                                                                                                                                |
+| --------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grill me        | `.claude/skills/grill-me/SKILL.md`        | 計画・設計の前提を掘り下げて合意形成する                                                                                                            |
+| Impl            | `.claude/skills/impl/SKILL.md`            | 合意済み計画の実装・検証・持ち越しの Issue 化・PR 作成・マージ後の台帳確認。`/impl Nightly の bug を片付けて`のように、Issue の番号や種類でも頼める |
+| Git             | `.claude/skills/git/SKILL.md`             | コミット規約・コミット前コンテンツチェック・破壊的変更の扱い                                                                                        |
+| PR              | `.claude/skills/pr/SKILL.md`              | PR 作成フロー（base 追従・本文の節構成・push はユーザー実行・CI 監視・マージの検知）                                                                |
+| Merged          | `.claude/skills/merged/SKILL.md`          | マージ後の手順                                                                                                                                      |
+| Analyze issue   | `.claude/skills/analyze-issue/SKILL.md`   | Issue の種別・重大度・領域のラベルを決める（Issue の分類が話題になると、自動で読み込まれる）                                                        |
+| Create issue    | `.claude/skills/create-issue/SKILL.md`    | 原因まで調べて Issue を起票する                                                                                                                     |
+| npm publish     | `.claude/skills/npm-publish/SKILL.md`     | リリース（Release PR の確認とマージ、昇格の指示、公開の監視と検証、失敗時の復旧）                                                                   |
+| Major rotation  | `.claude/skills/major-rotation/SKILL.md`  | 系列の移行（次メジャーの開始、正式版化、公開後の整理、旧系列の終了）                                                                                |
+| Product Manager | `.claude/skills/product-manager/SKILL.md` | ドキュメント整合チェック、PR レビュー                                                                                                               |
+| QA Engineer     | `.claude/skills/qa-engineer/SKILL.md`     | テスト品質チェック                                                                                                                                  |
 
 コミットは必ず`.claude/skills/git/SKILL.md`、PR 作成は`.claude/skills/pr/SKILL.md`、リリースは`.claude/skills/npm-publish/SKILL.md`の手順に従うこと。
