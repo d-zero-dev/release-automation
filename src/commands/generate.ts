@@ -94,23 +94,26 @@ export function generateRelease(input: {
 		// gets the new version instead, and is made first so that a lerna.json that
 		// cannot take it stops the release before lerna changes anything.
 		const lernaPath = path.join(cwd, 'lerna.json');
+		const before = readFileSync(lernaPath, 'utf8');
 		let lernaJson: string;
 		try {
-			lernaJson = withVersion(
-				readFileSync(lernaPath, 'utf8'),
-				next.version,
-				'lerna.json',
-			);
+			lernaJson = withVersion(before, next.version, 'lerna.json');
 		} catch (error) {
-			return {
-				ok: false,
-				reason: error instanceof Error ? error.message : String(error),
-			};
+			return failure(error);
 		}
 		runShell(
 			`yarn lerna version ${next.version} --conventional-commits --exact --no-git-tag-version --no-push --yes${prerelease}`,
 			cwd,
 		);
+		// Lerna exits with 0 when it finds no changed package. Going on would tag a
+		// version that no package has.
+		if (readFileSync(lernaPath, 'utf8') === before) {
+			return {
+				ok: false,
+				reason:
+					'lerna version changed nothing: it finds no change in a package since the last tag. When what is released is outside the packages (a Cargo workspace), name the packages that ship it in "command.version.forcePublish" of lerna.json',
+			};
+		}
 		writeFileSync(lernaPath, lernaJson);
 		runShell('yarn install --mode=update-lockfile', cwd);
 	} else {
@@ -121,10 +124,7 @@ export function generateRelease(input: {
 				withVersion(readFileSync(manifestPath, 'utf8'), next.version, 'package.json'),
 			);
 		} catch (error) {
-			return {
-				ok: false,
-				reason: error instanceof Error ? error.message : String(error),
-			};
+			return failure(error);
 		}
 		const changelogPath = path.join(cwd, 'CHANGELOG.md');
 		const counted = git
@@ -161,12 +161,24 @@ export function generateRelease(input: {
 			.map((other) => other.branch);
 		if (turning.length > 0) {
 			const renovatePath = path.join(cwd, '.github/renovate.json');
-			writeFileSync(
-				renovatePath,
-				withLockfileStopText(readFileSync(renovatePath, 'utf8'), turning),
-			);
+			try {
+				writeFileSync(
+					renovatePath,
+					withLockfileStopText(readFileSync(renovatePath, 'utf8'), turning),
+				);
+			} catch (error) {
+				return failure(error);
+			}
 		}
 	}
 
 	return { ok: true, version: next.version, message: `chore(release): v${next.version}` };
+}
+
+/**
+ * @param error - What stopped the generation
+ * @returns The result that says so. One line without a release does not stop the others
+ */
+function failure(error: unknown): Generated {
+	return { ok: false, reason: error instanceof Error ? error.message : String(error) };
 }

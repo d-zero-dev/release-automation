@@ -18,7 +18,7 @@ import { CURRENT_BRANCH } from '../types.js';
 
 import {
 	classifiedLines,
-	ensureIssue,
+	ensureIssueOnce,
 	github,
 	localGit,
 	RELEASE_LABEL,
@@ -39,8 +39,8 @@ const CI_OK = 'ci-ok';
  * when every package is already on the registry, so that a run started again
  * after the registry took them goes on to the verification), verify every
  * package and dist-tag on the registry, bring the release back to
- * `dev` (current line only), and open the rotation Issue after the first
- * stable release of a major. Any failure stops the rest.
+ * `dev` (current line only), and open the rotation Issue when the release
+ * starts a rotation. Any failure stops the rest.
  * @param options - Flags
  * @param options.dryRun - Decide and report without writing
  * @example
@@ -188,7 +188,9 @@ export async function publishCommand(options: {
 			? null
 			: rotationAfter(git, { version, sha, verified, publishedAt: new Date() });
 	if (rotation !== null) {
-		await ensureIssue(gh, rotation, []);
+		// A run started again finds the release still the first of its major, also
+		// after a person closed the Issue.
+		await ensureIssueOnce(gh, rotation);
 	}
 }
 

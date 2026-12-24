@@ -27,24 +27,27 @@ function fakeCheckout(tags: readonly { tag: string; date: Date }[]): {
 	fetches: string[][];
 } {
 	const fetches: string[][] = [];
+	let known = tags;
 	const definition = {
 		'package.json': JSON.stringify({ private: true, packageManager: 'yarn@4.18.1' }),
 		'.github/CODEOWNERS': '* @alice\n',
-		'.github/release-lines.json': JSON.stringify({
-			lines: [
-				{ branch: 'dev', role: 'current' },
-				{ branch: 'v4', role: 'previous' },
-			],
-		}),
 	};
+	const linesFile = (...lines: { branch: string; role: string }[]) =>
+		JSON.stringify({ lines });
 	const revs: Record<string, Record<string, string>> = {
 		release: {
 			...definition,
+			'.github/release-lines.json': linesFile(
+				{ branch: 'dev', role: 'current' },
+				{ branch: 'v4', role: 'previous' },
+			),
 			'lerna.json': '{"version":"5.0.0"}',
 			'.github/renovate.json': JSON.stringify(withLockfileStop({}, ['v4'])),
 		},
+		// Someone took the older line out in the meantime.
 		'origin/dev': {
 			...definition,
+			'.github/release-lines.json': linesFile({ branch: 'dev', role: 'current' }),
 			'lerna.json': '{"version":"5.0.0-rc.1"}',
 			'.github/renovate.json': '{}',
 		},
@@ -53,9 +56,10 @@ function fakeCheckout(tags: readonly { tag: string; date: Date }[]): {
 		show: (rev: string, path: string) => revs[rev]?.[path] ?? null,
 		listFiles: () => [],
 		remoteBranches: () => ['dev', 'main', 'v4'],
-		tagsWithDates: () => (fetches.length === 0 ? tags : [V4, V5]),
+		tagsWithDates: () => known,
 		raw: (...args: string[]) => {
 			fetches.push(args);
+			known = [V4, V5];
 			return '';
 		},
 	} as unknown as LocalGit;

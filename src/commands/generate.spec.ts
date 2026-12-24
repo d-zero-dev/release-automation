@@ -96,6 +96,25 @@ describe('generateRelease in Lerna fixed mode', () => {
 		);
 	});
 
+	test('stops when lerna finds nothing to give the version to', () => {
+		writeFileSync(path.join(dir, 'lerna.json'), LERNA_JSON);
+		vi.mocked(runShell).mockImplementation(() => {});
+		const result = generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: LINE,
+			lines: [LINE],
+			baseline: 'origin/main',
+			promote: null,
+			now: new Date('2026-12-03T00:00:00Z'),
+		});
+		expect(result).toEqual({
+			ok: false,
+			reason: expect.stringContaining('command.version.forcePublish'),
+		});
+		expect(readFileSync(path.join(dir, 'lerna.json'), 'utf8')).toBe(LERNA_JSON);
+	});
+
 	test('stops before lerna runs when lerna.json cannot take the version', () => {
 		const text = '{"command":{"version":"x"},"version":"5.4.2"}';
 		writeFileSync(path.join(dir, 'lerna.json'), text);

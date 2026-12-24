@@ -108,11 +108,14 @@ function lineItem(line: ClassifiedLine): string {
 	if (line.role === 'next') {
 		return `- \`${line.branch}\`: next line (v${line.major})`;
 	}
-	const takes =
-		line.supportEnd === null
-			? 'takes bug fixes and security fixes'
-			: `takes security fixes only; support ends on ${formatDate(line.supportEnd)}`;
-	return `- \`${line.branch}\`: previous line (v${line.major}), ${takes}`;
+	const previous = `- \`${line.branch}\`: previous line (v${line.major})`;
+	if (line.supportEnd === null) {
+		return `${previous}, takes bug fixes and security fixes`;
+	}
+	const end = formatDate(line.supportEnd);
+	return line.phase === 'ended'
+		? `${previous}, support ended on ${end}; it is still in the lines file`
+		: `${previous}, takes security fixes only; support ends on ${end}`;
 }
 
 /**
@@ -217,7 +220,7 @@ export function withLockfileStop(
  * on several lines, the formatters of the repositories put a short one on one
  * line, and the bot's commit goes through neither. The Release PR would fail
  * the formatting check, and no one can fix it by hand, because its content has
- * to equal what the generation gives (see {@link withVersion} for `lerna.json`).
+ * to equal what the generation gives (`withVersion` does the same for `lerna.json`).
  * @param text - The text of `renovate.json`
  * @param branches - The branches to stop
  * @returns The new text
@@ -308,6 +311,21 @@ function insertRule(text: string, rule: string, index: number, indent: string): 
 			: replace(last.end, last.end, `,${field}`);
 	}
 	const rules = jsonEntries(text, packageRules.start);
+	const first = rules[0];
+	if (
+		first !== undefined &&
+		!text.slice(packageRules.start, first.start).includes('\n')
+	) {
+		// The rules are on the line of the bracket. The formatters keep that only
+		// while none of them takes several lines, and the new one does.
+		const texts = rules.map(({ start, end }) => text.slice(start, end));
+		const all = index === -1 ? [...texts, rule] : texts.with(index, rule);
+		return replace(
+			packageRules.start,
+			packageRules.end,
+			`[\n${all.map((item) => `${indent.repeat(2)}${item}`).join(',\n')}\n${indent}]`,
+		);
+	}
 	const replaced = rules[index];
 	if (replaced !== undefined) {
 		return replace(replaced.start, replaced.end, rule);

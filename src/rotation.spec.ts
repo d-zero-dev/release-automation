@@ -120,6 +120,8 @@ describe('rotationIssue', () => {
 				{ ...line, branch: 'dev', role: 'current', major: 5, publishBranch: 'main' },
 				{ ...line, branch: 'v6', role: 'next', major: 6, publishBranch: 'v6' },
 				{ ...v3, branch: 'v4', major: 4, supportEnd: new Date('2027-12-24T00:00:00Z') },
+				{ ...v3, phase: 'fixes', supportEnd: null },
+				{ ...v3, branch: 'v2', major: 2, phase: 'ended' },
 			],
 			lockfileStop: 'Stopped on `v4`.',
 		});
@@ -131,6 +133,8 @@ describe('rotationIssue', () => {
 				'- `dev`: current line (v5), published from `main`',
 				'- `v6`: next line (v6)',
 				'- `v4`: previous line (v4), takes security fixes only; support ends on 2027-12-24',
+				'- `v3`: previous line (v3), takes bug fixes and security fixes',
+				'- `v2`: previous line (v2), support ended on 2027-04-01; it is still in the lines file',
 				'',
 			].join('\n'),
 		);
@@ -167,6 +171,25 @@ describe('withLockfileStopText', () => {
 		const twice = withLockfileStopText(once, ['v5']);
 		expect(twice).toBe(once.replace('["v4"]', '["v4", "v5"]'));
 		expect(withLockfileStopText(twice, ['v4', 'v5'])).toBe(twice);
+	});
+
+	test('puts the rules on lines of their own when they were on the line of the bracket', () => {
+		const inline = (rules: string) => `{\n\t"packageRules": [${rules}]\n}\n`;
+		expect(withLockfileStopText(inline('{ "enabled": true }, {}'), ['v4'])).toBe(
+			inline(`\n\t\t{ "enabled": true },\n\t\t{},\n${RULE}\n\t`),
+		);
+		const stopped = `{ "description": "${LOCKFILE_STOP_RULE}", "matchBaseBranches": ["v4"] }`;
+		expect(withLockfileStopText(inline(`${stopped}, {}`), ['v4'])).toBe(
+			inline(`\n${RULE},\n\t\t{}\n\t`),
+		);
+	});
+
+	test('stops when the text says something else than what it parses to', () => {
+		// The last of two keys counts, and the first is the one found in the text.
+		const text = '{\n\t"packageRules": [],\n\t"packageRules": []\n}\n';
+		expect(() => withLockfileStopText(text, ['v4'])).toThrow(
+			'without being written again',
+		);
 	});
 
 	test('keeps the indentation of the file', () => {
