@@ -42,8 +42,8 @@ export class GitHubError extends Error {
 const API = 'https://api.github.com';
 
 /**
- * A request ends after {@link REQUEST_TIMEOUT_MS}, and a GET is tried again
- * when GitHub does not answer or answers with a 5xx (see {@link send}).
+ * A request ends after a limit, and a GET is tried again when GitHub does not
+ * answer or answers with a 5xx (see {@link send}).
  * @param options - The token and the repository, and the limits of a request
  * @param options.token - A token with the permissions the command needs
  * @param options.repository - `owner/name`

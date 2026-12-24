@@ -107,10 +107,8 @@ export async function send(
 		}
 		// The original error is not attached as `cause`: `fetch` repeats a header
 		// it does not take, and with it the token.
-		const reason = failureReason(error);
-		const secret = headers['authorization'];
 		throw new Error(
-			`${method} ${input.name}: ${secret === undefined ? reason : reason.replaceAll(secret, '***')}`,
+			`${method} ${input.name}: ${withoutSecret(failureReason(error), headers['authorization'])}`,
 		);
 	}
 }
@@ -123,7 +121,29 @@ function failureReason(error: unknown): string {
 	if (!(error instanceof Error)) {
 		return String(error);
 	}
-	return error.cause instanceof Error
-		? `${error.message} (${error.cause.message})`
-		: error.message;
+	const { cause } = error;
+	if (!(cause instanceof Error)) {
+		return error.message;
+	}
+	// The cause has no message of its own when each address of the host refuses.
+	const reasons =
+		cause instanceof AggregateError
+			? cause.errors.map((each) => (each instanceof Error ? each.message : String(each)))
+			: [];
+	return `${error.message} (${[cause.message, ...reasons].filter(Boolean).join('; ')})`;
+}
+
+/**
+ * @param text - A message
+ * @param header - The value of the `authorization` header
+ * @returns The message without any word of the value. The words are taken out one
+ *   by one, because `fetch` trims a value before it repeats it
+ */
+function withoutSecret(text: string, header: string | undefined): string {
+	const words = (header ?? '').split(/\s+/).filter(Boolean);
+	let result = text;
+	for (const word of words.toSorted((a, b) => b.length - a.length)) {
+		result = result.replaceAll(word, '***');
+	}
+	return result;
 }
