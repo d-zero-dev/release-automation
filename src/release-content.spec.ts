@@ -190,6 +190,35 @@ describe('releaseContent', () => {
 		]);
 		expect(releaseContent(git, 'r', 'b').changes).toEqual(['tsconfig.json']);
 	});
+
+	test('the settings a package ships for a new project count; its lock file and its ignored files do not', () => {
+		const scaffold: Tree = {
+			'packages/a/package.json': pkg({ version: '1.0.0' }),
+			'packages/a/.npmignore': '.vscode/\n',
+			'packages/a/.yarnrc.yml': 'a',
+			'packages/a/.claude/settings.json': 'a',
+			'packages/a/.husky/pre-commit': 'a',
+			'packages/a/.vscode/settings.json': 'a',
+			'packages/a/yarn.lock': 'a',
+			'.yarnrc.yml': 'a',
+			'.claude/settings.json': 'a',
+		};
+		const changed = Object.fromEntries(
+			Object.entries(scaffold).map(([file, content]) => [
+				file,
+				content === 'a' ? 'b' : content,
+			]),
+		);
+		const git = fakeGit([
+			{ sha: 'r', time: 0, subject: 'r', tree: scaffold },
+			{ sha: 'a', time: 10, subject: 'fix: x', tree: changed },
+		]);
+		expect(releaseContent(git, 'r', 'a').changes).toEqual([
+			'packages/a/.claude/settings.json',
+			'packages/a/.husky/pre-commit',
+			'packages/a/.yarnrc.yml',
+		]);
+	});
 });
 
 describe('releaseContent with Rust sources', () => {
