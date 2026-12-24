@@ -2,6 +2,7 @@ import type { ClassifiedLine } from '../classify.js';
 import type { GitHub } from '../io/github.js';
 import type { LocalGit } from '../io/git.js';
 import type { PublicPackage } from '../io/repo.js';
+import type { RotationIssue } from '../rotation.js';
 import type { PublishMode } from '../types.js';
 
 import { distTag } from '../dist-tag.js';
@@ -12,7 +13,8 @@ import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/r
 import { needsPublish } from '../needs-publish.js';
 import { releasePrOrigin } from '../pr-checks.js';
 import { PUBLISH_ATTEMPTS, REGISTRY_VERIFY_ATTEMPTS, retry } from '../retry.js';
-import { isFirstStableOfMajor, rotationIssue } from '../rotation.js';
+import { isFirstStableOfMajor, lockfileStopResult, rotationIssue } from '../rotation.js';
+import { CURRENT_BRANCH } from '../types.js';
 
 import {
 	classifiedLines,
@@ -105,7 +107,6 @@ export async function publishCommand(options: {
 
 	const mode = publishModeAt(git, 'HEAD');
 	const packages = publicPackages(git, 'HEAD');
-	const stableTagsBefore = git.tags('HEAD').filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
 	const unpublished = await unpublishedPackages(packages);
 	const version = versionAt(git, 'HEAD');
 	// Nothing to publish: a run that starts again after the registry took the
@@ -182,27 +183,61 @@ export async function publishCommand(options: {
 		await syncToDev(git, publishGh, sha);
 	}
 
-	if (version !== null && isFirstStableOfMajor(version, stableTagsBefore)) {
-		const rules = JSON.parse(git.show('origin/dev', '.github/renovate.json') ?? '{}') as {
-			packageRules?: { description?: string; matchBaseBranches?: string[] }[];
-		};
-		const stop = rules.packageRules?.find(({ description }) =>
-			description?.startsWith('release-automation: lock file maintenance stopped'),
-		);
-		await ensureIssue(
-			gh,
-			rotationIssue({
-				version,
-				publishedAt: new Date(),
-				verified,
-				lockfileStop:
-					stop?.matchBaseBranches === undefined
-						? 'No previous line had lock file maintenance to stop.'
-						: `Stopped on ${stop.matchBaseBranches.join(', ')} (in dev's renovate.json).`,
-			}),
-			[],
-		);
+	const rotation =
+		version === null
+			? null
+			: rotationAfter(git, { version, sha, verified, publishedAt: new Date() });
+	if (rotation !== null) {
+		await ensureIssue(gh, rotation, []);
 	}
+}
+
+/**
+ * Makes the rotation Issue of a release, when the release starts a rotation.
+ * @param git - Git access; the tags and `origin/dev` are fetched before the lines are read
+ * @param release - The release
+ * @param release.version - Its version
+ * @param release.sha - Its commit
+ * @param release.verified - What was verified on the registry, one line per package
+ * @param release.publishedAt - When that was
+ * @returns The Issue, or `null`
+ * @example
+ * rotationAfter(git, { version: '5.0.0', sha, verified, publishedAt: new Date() });
+ */
+export function rotationAfter(
+	git: LocalGit,
+	release: {
+		readonly version: string;
+		readonly sha: string;
+		readonly verified: readonly string[];
+		readonly publishedAt: Date;
+	},
+): RotationIssue | null {
+	const { version, sha, verified, publishedAt } = release;
+	const stableTags = git
+		.tagsWithDates()
+		.map(({ tag }) => tag)
+		.filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
+	if (!isFirstStableOfMajor(version, stableTags)) {
+		return null;
+	}
+	// The tag of the release and the new head of `dev` were made through the API,
+	// so this checkout does not have them. The support end of the older lines is
+	// counted from that tag.
+	git.raw('fetch', '--quiet', '--tags', 'origin', CURRENT_BRANCH);
+	const { lines } = classifiedLines(git, publishedAt, sha);
+	// Read from the release commit, which holds the rule the Release PR added.
+	const renovate = JSON.parse(git.show(sha, '.github/renovate.json') ?? '{}') as Record<
+		string,
+		unknown
+	>;
+	return rotationIssue({
+		version,
+		publishedAt,
+		verified,
+		lines,
+		lockfileStop: lockfileStopResult(renovate),
+	});
 }
 
 /**

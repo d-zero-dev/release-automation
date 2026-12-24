@@ -65,13 +65,20 @@ export function eolIssues(lines: readonly ClassifiedLine[], now: Date): Rotation
 }
 
 /**
- * Tells whether a release is the first stable release of its major, which
- * starts the rotation of the lines.
+ * Tells whether a release is the first stable release of its major after a
+ * stable release of another one, which starts the rotation of the lines. The
+ * first stable release of all has no older line to rotate.
+ *
+ * The tag of the release itself is left out. The publish makes it before the
+ * packages go out, so a run started again after a failure finds it there, and
+ * would otherwise take the major for one that was released before.
  * @param version - The released version
- * @param stableTags - The tags that existed before the release
- * @returns Whether no stable release of the major existed before
+ * @param stableTags - The stable tags of the repository, with or without the one of the release
+ * @returns Whether the release starts the rotation
  * @example
  * isFirstStableOfMajor('5.0.0', ['v4.2.0']); // true
+ * isFirstStableOfMajor('5.0.0', ['v4.2.0', 'v5.0.0']); // true
+ * isFirstStableOfMajor('0.0.1', []); // false
  */
 export function isFirstStableOfMajor(
 	version: string,
@@ -81,9 +88,45 @@ export function isFirstStableOfMajor(
 	if (parsed.pre !== null) {
 		return false;
 	}
-	return !stableTags.some((tag) =>
-		new RegExp(String.raw`^v${parsed.major}\.\d+\.\d+$`).test(tag),
+	const earlier = stableTags.filter((tag) => tag !== `v${version}`);
+	return (
+		earlier.length > 0 &&
+		!earlier.some((tag) => new RegExp(String.raw`^v${parsed.major}\.\d+\.\d+$`).test(tag))
 	);
+}
+
+/**
+ * Describes a line for the rotation Issue: its role, and what a previous line
+ * takes from now on.
+ * @param line - The line, classified with the tag of the release
+ * @returns One list item
+ */
+function lineItem(line: ClassifiedLine): string {
+	if (line.role === 'current') {
+		return `- \`${line.branch}\`: current line (v${line.major}), published from \`${line.publishBranch}\``;
+	}
+	if (line.role === 'next') {
+		return `- \`${line.branch}\`: next line (v${line.major})`;
+	}
+	const takes =
+		line.supportEnd === null
+			? 'takes bug fixes and security fixes'
+			: `takes security fixes only; support ends on ${formatDate(line.supportEnd)}`;
+	return `- \`${line.branch}\`: previous line (v${line.major}), ${takes}`;
+}
+
+/**
+ * Says on which lines the lock file maintenance is stopped, for the rotation Issue.
+ * @param renovate - The parsed `renovate.json` of the release commit, which holds the rule the Release PR added
+ * @returns One sentence
+ * @example
+ * lockfileStopResult(withLockfileStop({}, ['v4'])); // 'Stopped on `v4` (in `.github/renovate.json`).'
+ */
+export function lockfileStopResult(renovate: Readonly<Record<string, unknown>>): string {
+	const branches = lockfileStop(renovate).stopped;
+	return branches.length === 0
+		? 'No previous line had lock file maintenance to stop.'
+		: `Stopped on ${branches.map((branch) => `\`${branch}\``).join(', ')} (in \`.github/renovate.json\`).`;
 }
 
 /**
@@ -92,15 +135,23 @@ export function isFirstStableOfMajor(
  * @param input.version - The released version
  * @param input.publishedAt - When the publish was verified
  * @param input.verified - What was verified, one line per package
+ * @param input.lines - The lines, classified with the tag of the release
  * @param input.lockfileStop - The result of stopping the lock file maintenance of the older lines
  * @returns The Issue
  * @example
- * rotationIssue({ version: '5.0.0', publishedAt: new Date(), verified: ['a@5.0.0 latest'], lockfileStop: 'stopped on v4' });
+ * rotationIssue({
+ * 	version: '5.0.0',
+ * 	publishedAt: new Date(),
+ * 	verified: ['a@5.0.0 (latest)'],
+ * 	lines: classify(facts).lines,
+ * 	lockfileStop: lockfileStopResult(renovate),
+ * });
  */
 export function rotationIssue(input: {
 	readonly version: string;
 	readonly publishedAt: Date;
 	readonly verified: readonly string[];
+	readonly lines: readonly ClassifiedLine[];
 	readonly lockfileStop: string;
 }): RotationIssue {
 	const major = parseVersion(input.version).major;
@@ -116,6 +167,10 @@ export function rotationIssue(input: {
 			'### Verified on the registry',
 			'',
 			...input.verified.map((entry) => `- ${entry}`),
+			'',
+			'### Release lines',
+			'',
+			...input.lines.map((line) => lineItem(line)),
 			'',
 			'### Lock file maintenance of the older lines',
 			'',

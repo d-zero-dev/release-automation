@@ -6,6 +6,8 @@ import { LOCKFILE_STOP_RULE } from './lines-check.js';
 import {
 	eolIssues,
 	isFirstStableOfMajor,
+	lockfileStopResult,
+	rotationIssue,
 	withLockfileStop,
 	withLockfileStopText,
 } from './rotation.js';
@@ -75,6 +77,63 @@ describe('withLockfileStop', () => {
 			},
 		]);
 		expect(withLockfileStop(twice, ['v5'])).toEqual(twice);
+	});
+});
+
+describe('isFirstStableOfMajor on a run started again, and on the first release of all', () => {
+	test.each([
+		['its own tag is there already', '5.0.0', ['v4.2.0', 'v5.0.0'], true],
+		['a later patch of the major', '5.0.1', ['v4.2.0', 'v5.0.0', 'v5.0.1'], false],
+		['nothing was released before', '0.0.1', [], false],
+		['nothing but its own tag', '0.0.1', ['v0.0.1'], false],
+	])('%s', (_name, version, tags, expected) => {
+		expect(isFirstStableOfMajor(version, tags)).toBe(expected);
+	});
+});
+
+describe('lockfileStopResult', () => {
+	test('names the branches of the rule', () => {
+		const renovate = withLockfileStop({ packageRules: [] }, ['v4', 'v3']);
+		expect(lockfileStopResult(renovate)).toBe(
+			'Stopped on `v3`, `v4` (in `.github/renovate.json`).',
+		);
+	});
+
+	test('says so when there is no rule', () => {
+		expect(lockfileStopResult({ packageRules: [{ matchBaseBranches: ['v4'] }] })).toBe(
+			'No previous line had lock file maintenance to stop.',
+		);
+		expect(lockfileStopResult({})).toBe(
+			'No previous line had lock file maintenance to stop.',
+		);
+	});
+});
+
+describe('rotationIssue', () => {
+	test('names every line and what it takes after the release', () => {
+		const line = { ...v3, supportEnd: null, successorStable: null, phase: null };
+		const { body, marker } = rotationIssue({
+			version: '5.0.0',
+			publishedAt: new Date('2026-12-24T00:00:00Z'),
+			verified: ['@x/a@5.0.0 (latest)'],
+			lines: [
+				{ ...line, branch: 'dev', role: 'current', major: 5, publishBranch: 'main' },
+				{ ...line, branch: 'v6', role: 'next', major: 6, publishBranch: 'v6' },
+				{ ...v3, branch: 'v4', major: 4, supportEnd: new Date('2027-12-24T00:00:00Z') },
+			],
+			lockfileStop: 'Stopped on `v4`.',
+		});
+		expect(body.startsWith(marker)).toBe(true);
+		expect(body).toContain(
+			[
+				'### Release lines',
+				'',
+				'- `dev`: current line (v5), published from `main`',
+				'- `v6`: next line (v6)',
+				'- `v4`: previous line (v4), takes security fixes only; support ends on 2027-12-24',
+				'',
+			].join('\n'),
+		);
 	});
 });
 
