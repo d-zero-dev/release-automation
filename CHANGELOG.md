@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 (2026-12-24)
+
+- fix(github): make full-ci-ok read the result of every job of the run (985d715)
+- fix: name the wait for the Renovate fix PR first in the audit Issue (c641ee4)
+- fix: report age gate exceptions that are not one exact version (214b52c)
+- fix(github): fail ci-ok unless every job it needs succeeded (f3d0f77)
+- fix: tell whether the Nightly stopped from its own successful runs (1745f7b)
+- feat: tell how many people approve a Release PR (d12d97b)
+- feat: run the jobs of the Full CI again that no runner took (78c0521)
+- fix: freeze a Release PR only on an approval that GitHub counts (ee21ac0)
+- feat: merge a pull request by itself once people approved it (11f19f0)
+- feat: hold auto-merge of a Release PR until it has its approvals (af11fdf)
+- feat: generate an unapproved Release PR again after an update of the package (7434a32)
+- fix: keep the promotion of a Release PR when it is updated (bb405b3)
+
 ## 0.1.4 (2026-12-03)
 
 - fix(release): keep the formatting of lerna.json in a release commit (12c8001)
