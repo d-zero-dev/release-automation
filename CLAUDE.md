@@ -122,7 +122,7 @@ GitHub や npm に書き込む実行（`--dry-run`なし）は、対象と内容
 | Git             | `.claude/skills/git/SKILL.md`             | コミット規約・コミット前コンテンツチェック・破壊的変更の扱い                                                                                        |
 | PR              | `.claude/skills/pr/SKILL.md`              | PR 作成フロー（base 追従・本文の節構成・push はユーザー実行・CI 監視・マージの検知）                                                                |
 | Merged          | `.claude/skills/merged/SKILL.md`          | マージ後の手順                                                                                                                                      |
-| Analyze issue   | `.claude/skills/analyze-issue/SKILL.md`   | Issue の種別・重大度・領域のラベルを決める（Issue の分類が話題になると、自動で読み込まれる）                                                        |
+| Analyze issue   | `.claude/skills/analyze-issue/SKILL.md`   | Issue の種別・重大度・領域・系列のラベルを決める（Issue の分類が話題になると、自動で読み込まれる）                                                  |
 | Create issue    | `.claude/skills/create-issue/SKILL.md`    | 原因まで調べて Issue を起票する                                                                                                                     |
 | npm publish     | `.claude/skills/npm-publish/SKILL.md`     | リリース（Release PR の確認とマージ、昇格の指示、公開の監視と検証、失敗時の復旧）                                                                   |
 | Major rotation  | `.claude/skills/major-rotation/SKILL.md`  | 系列の移行（次メジャーの開始、正式版化、公開後の整理、旧系列の終了）                                                                                |
