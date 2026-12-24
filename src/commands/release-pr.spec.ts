@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { fetchPackument } from '../io/npm.js';
 
-import { baselineOf, publishIncomplete } from './release-pr.js';
+import {
+	baselineOf,
+	lineMarker,
+	publishIncomplete,
+	withoutReleaseLabel,
+} from './release-pr.js';
 
 vi.mock('../io/npm.js', () => ({ fetchPackument: vi.fn() }));
 
@@ -153,5 +158,48 @@ describe('publishIncomplete', () => {
 			},
 		});
 		expect(await publishIncomplete(git, NEXT, 'custom')).toBe(true);
+	});
+});
+
+describe('withoutReleaseLabel', () => {
+	const HOME = { id: 1 };
+	const LEFT_OVER = {
+		state: 'open',
+		body: `${lineMarker('dev')}\n\nbody`,
+		labels: [],
+		base: { ref: 'main', repo: HOME },
+		head: { ref: 'release/dev', sha: 'a', repo: HOME },
+	};
+	const LINES = [
+		{ branch: 'dev', publishBranch: 'main' },
+		{ branch: 'v6', publishBranch: 'v6' },
+	];
+
+	test('finds an open Release PR that has no label, or only others', () => {
+		const next = {
+			...LEFT_OVER,
+			body: lineMarker('v6'),
+			labels: [{ name: 'security' }],
+			base: { ref: 'v6', repo: HOME },
+			head: { ref: 'release/v6', sha: 'b', repo: HOME },
+		};
+		expect(withoutReleaseLabel([LEFT_OVER, next], LINES)).toEqual([LEFT_OVER, next]);
+	});
+
+	test.each([
+		['that has the label', { labels: [{ name: 'release' }] }],
+		['that is closed', { state: 'closed' }],
+		['without the marker', { body: null }],
+		['with the marker of another line', { body: lineMarker('v6') }],
+		['into another branch', { base: { ref: 'dev', repo: HOME } }],
+		['of another branch', { head: { ref: 'topic', sha: 'a', repo: HOME } }],
+		['from a fork', { head: { ref: 'release/dev', sha: 'a', repo: { id: 2 } } }],
+		['from a fork that is gone', { head: { ref: 'release/dev', sha: 'a', repo: null } }],
+	])('leaves out one %s', (_name, change) => {
+		expect(withoutReleaseLabel([{ ...LEFT_OVER, ...change }], LINES)).toEqual([]);
+	});
+
+	test('leaves out one of a line that the run is not about', () => {
+		expect(withoutReleaseLabel([LEFT_OVER], LINES.slice(1))).toEqual([]);
 	});
 });

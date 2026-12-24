@@ -122,7 +122,21 @@ export interface Issue {
  * await openIssuesWith(gh, '<!-- release-blocker:dev -->');
  */
 export async function openIssuesWith(gh: GitHub, marker: string): Promise<Issue[]> {
-	const issues = await gh.paginate<Issue>('/repos/{repo}/issues?state=open');
+	return issuesWith(gh, marker, 'open');
+}
+
+/**
+ * @param gh - The client
+ * @param marker - The marker
+ * @param state - The state of the Issues
+ * @returns The Issues whose body holds the marker
+ */
+async function issuesWith(
+	gh: GitHub,
+	marker: string,
+	state: 'open' | 'all',
+): Promise<Issue[]> {
+	const issues = await gh.paginate<Issue>(`/repos/{repo}/issues?state=${state}`);
 	return issues.filter(
 		(issue) => issue.pull_request === undefined && (issue.body ?? '').includes(marker),
 	);
@@ -138,7 +152,7 @@ export async function openIssuesWith(gh: GitHub, marker: string): Promise<Issue[
  * @param labels - Labels to add
  * @returns Whether an Issue was opened
  * @example
- * await ensureIssue(gh, rotationIssue(...), []);
+ * await ensureIssue(gh, eolIssue, []);
  */
 export async function ensureIssue(
 	gh: GitHub,
@@ -153,6 +167,28 @@ export async function ensureIssue(
 		title: issue.title,
 		body: issue.body,
 		labels,
+	});
+	return true;
+}
+
+/**
+ * Opens an Issue unless there is one with the same marker, open or closed. For
+ * Issues that report an event, unlike {@link ensureIssue}, whose Issues report
+ * a state that may come back after one was closed.
+ * @param gh - The client
+ * @param issue - The Issue
+ * @returns Whether an Issue was opened
+ * @example
+ * await ensureIssueOnce(gh, rotationIssue(...));
+ */
+export async function ensureIssueOnce(gh: GitHub, issue: IssueDraft): Promise<boolean> {
+	const known = await issuesWith(gh, issue.marker, 'all');
+	if (known.length > 0) {
+		return false;
+	}
+	await gh.rest('POST', '/repos/{repo}/issues', {
+		title: issue.title,
+		body: issue.body,
 	});
 	return true;
 }

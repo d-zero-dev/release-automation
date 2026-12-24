@@ -33,8 +33,11 @@ gh api repos/d-zero-dev/repos-manager/contents/repository-policy.md -H "Accept: 
 コードは3層に分かれている：
 
 - `src/*.ts` — 判定の純粋関数（`classify`、`decideReleasePr`、`nextVersion`、`distTag`、`nightlyAction`、`checkLines`、`releaseContent`等）。すべてユニットテストがある
-- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、判定に渡す事実を正しい revision から集める配線（`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、偽の git を使う）、リリースの生成が書くファイルの書式（`generate.spec.ts`の Lerna fixed モードの`lerna.json`、`runShell`を差し替える）、手元では起こせない GitHub の応答への対応（`nightly.spec.ts`の Full CI の待機とやり直し、`auto-merge.spec.ts`の承認の数え方と GitHub の拒否。偽の API クライアントを使う）だけにある
-- `src/io/` — git・GitHub API・npm registry とのやり取り
+- `src/commands/` — 事実を集めて判定に渡し、結果を実行する。ユニットテストは、次のものだけにある
+  - 判定に渡す事実を正しい revision から集める配線：`release-pr.spec.ts`の`baselineOf`と`publishIncomplete`、`publish.spec.ts`の`rotationAfter`。偽の git を使う
+  - リリースの生成が書くファイルの書式：`generate.spec.ts`の`lerna.json`（Lerna fixed モード）と`renovate.json`（新メジャーの最初の正式版）。`runShell`を差し替える
+  - 手元では起こせない GitHub の応答への対応：`nightly.spec.ts`の Full CI の待機とやり直し、`auto-merge.spec.ts`の承認の数え方と GitHub の拒否、`context.spec.ts`の Issue の重複の防ぎ方。偽の API クライアントを使う
+- `src/io/` — git・GitHub API・npm registry とのやり取り。ユニットテストは、push の引数、コマンドの失敗と機密の伏せ字、要求の打ち切りとやり直し（`github.spec.ts`は手元のサーバー、`npm.spec.ts`は偽の`fetch`を使う）だけにある
 
 ## コマンド
 

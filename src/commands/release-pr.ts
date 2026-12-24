@@ -48,8 +48,13 @@ interface PullRequest {
 	/** `null` while auto-merge is not enabled. */
 	readonly auto_merge: object | null;
 	readonly labels: readonly { readonly name: string }[];
-	readonly base: { readonly ref: string };
-	readonly head: { readonly ref: string; readonly sha: string };
+	readonly base: { readonly ref: string; readonly repo: { readonly id: number } };
+	readonly head: {
+		readonly ref: string;
+		readonly sha: string;
+		/** `null` when the fork it comes from is gone. */
+		readonly repo: { readonly id: number } | null;
+	};
 }
 
 /**
@@ -87,6 +92,38 @@ export function markerValue(body: string | null, name: string): string | null {
  */
 export function releaseBranch(branch: string): string {
 	return `release/${branch}`;
+}
+
+/**
+ * The open Release PRs of the lines that have no label. A run opens a Release PR
+ * and labels it with two requests, so one that ends in between, or gets no answer
+ * to the first, leaves the PR without the label. The next runs would then not
+ * find it, and fail to open another one of the same branch.
+ * @param prs - The pull requests of the repository
+ * @param lines - The lines
+ * @returns Those to label
+ * @example
+ * withoutReleaseLabel(prs, lines).map(({ number }) => number); // [12]
+ */
+export function withoutReleaseLabel<
+	T extends Pick<PullRequest, 'state' | 'body' | 'labels' | 'base' | 'head'>,
+>(
+	prs: readonly T[],
+	lines: readonly Pick<ClassifiedLine, 'branch' | 'publishBranch'>[],
+): T[] {
+	return prs.filter(
+		(pr) =>
+			pr.state === 'open' &&
+			// Anyone can open a pull request from a fork, with any body.
+			pr.head.repo?.id === pr.base.repo.id &&
+			!pr.labels.some(({ name }) => name === RELEASE_LABEL) &&
+			lines.some(
+				({ branch, publishBranch }) =>
+					pr.head.ref === releaseBranch(branch) &&
+					pr.base.ref === publishBranch &&
+					(pr.body ?? '').includes(lineMarker(branch)),
+			),
+	);
 }
 
 /**
@@ -159,8 +196,18 @@ export async function releasePrCommand(options: {
 	const prs = await gh.paginate<PullRequest>(
 		'/repos/{repo}/pulls?state=all&sort=updated&direction=desc',
 	);
-	const releasePrs = prs.filter((pr) =>
-		pr.labels.some(({ name }) => name === RELEASE_LABEL),
+	const unlabeled = withoutReleaseLabel(prs, targets);
+	for (const { number } of unlabeled) {
+		await summary(`#${number} is a Release PR without the ${RELEASE_LABEL} label`);
+		if (!options.dryRun) {
+			await gh.rest('POST', `/repos/{repo}/issues/${number}/labels`, {
+				labels: [RELEASE_LABEL],
+			});
+		}
+	}
+	const releasePrs = prs.filter(
+		(pr) =>
+			unlabeled.includes(pr) || pr.labels.some(({ name }) => name === RELEASE_LABEL),
 	);
 
 	const nightlyAdded = await nightlyAddedAt(gh);
