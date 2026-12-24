@@ -192,6 +192,98 @@ describe('releaseContent', () => {
 	});
 });
 
+describe('releaseContent with Rust sources', () => {
+	const inPackage: Tree = {
+		'packages/native/package.json': pkg({ version: '1.0.0', files: ['lib'] }),
+		'packages/native/Cargo.toml': 'one',
+		'packages/native/Cargo.lock': 'one',
+		'packages/native/crates/hash/Cargo.toml': 'one',
+		'packages/native/crates/hash/src/lib.rs': 'one',
+		'packages/native/crates/hash/build.rs': 'one',
+		'packages/native/crates/hash/tests/hash.rs': 'one',
+		'packages/native/crates/hash/benches/hash.rs': 'one',
+		'packages/native/crates/hash/examples/hash.rs': 'one',
+		'packages/native/scripts/src/tool.mjs': 'one',
+	};
+	const atRoot: Tree = {
+		'packages/a/package.json': pkg({ version: '1.0.0', files: ['dist'] }),
+		'packages/private/package.json': pkg({ private: true }),
+		'packages/private/Cargo.toml': 'one',
+		'packages/private/src/lib.rs': 'one',
+		'Cargo.toml': 'one',
+		'Cargo.lock': 'one',
+		'crates/hash/Cargo.toml': 'one',
+		'crates/hash/src/lib.rs': 'one',
+		'crates/hash/src/README.md': 'one',
+		'crates/hash/tests/hash.rs': 'one',
+		'scripts/src/tool.mjs': 'one',
+	};
+	const changesOf = (tree: Tree, file: string) =>
+		releaseContent(
+			fakeGit([
+				{ sha: 'r', time: 0, subject: 'r', tree },
+				{ sha: 'a', time: 10, subject: 'fix: x', tree: { ...tree, [file]: 'two' } },
+			]),
+			'r',
+			'a',
+		);
+
+	test.each([
+		'packages/native/Cargo.toml',
+		'packages/native/Cargo.lock',
+		'packages/native/crates/hash/Cargo.toml',
+		'packages/native/crates/hash/src/lib.rs',
+		'packages/native/crates/hash/build.rs',
+	])('counts %s in a public package', (file) => {
+		const content = changesOf(inPackage, file);
+		expect(content.changes).toEqual([file]);
+		expect(content.carriers.map(({ sha }) => sha)).toEqual(['a']);
+	});
+
+	test.each([
+		'packages/native/crates/hash/tests/hash.rs',
+		'packages/native/crates/hash/benches/hash.rs',
+		'packages/native/crates/hash/examples/hash.rs',
+		'packages/native/scripts/src/tool.mjs',
+	])('does not count %s in a public package', (file) => {
+		expect(changesOf(inPackage, file).fingerprint).toBeNull();
+	});
+
+	test.each([
+		'Cargo.toml',
+		'Cargo.lock',
+		'crates/hash/Cargo.toml',
+		'crates/hash/src/lib.rs',
+	])('counts %s of a workspace next to the packages', (file) => {
+		const content = changesOf(atRoot, file);
+		expect(content.changes).toEqual([file]);
+		expect(content.carriers.map(({ sha }) => sha)).toEqual(['a']);
+	});
+
+	test.each([
+		'crates/hash/tests/hash.rs',
+		'crates/hash/src/README.md',
+		'scripts/src/tool.mjs',
+		'packages/private/Cargo.toml',
+		'packages/private/src/lib.rs',
+	])('does not count %s next to the packages', (file) => {
+		expect(changesOf(atRoot, file).fingerprint).toBeNull();
+	});
+
+	test('counts a crate that is removed', () => {
+		const { 'crates/hash/src/lib.rs': _source, ...rest } = atRoot;
+		const content = releaseContent(
+			fakeGit([
+				{ sha: 'r', time: 0, subject: 'r', tree: atRoot },
+				{ sha: 'a', time: 10, subject: 'fix: x', tree: rest },
+			]),
+			'r',
+			'a',
+		);
+		expect(content.changes).toEqual(['crates/hash/src/lib.rs']);
+	});
+});
+
 describe('npmIgnore', () => {
 	test('follows gitignore semantics', () => {
 		const ignored = npmIgnore('src/\n*.map\n!keep.map\n/root-only\n');

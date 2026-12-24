@@ -56,6 +56,9 @@ const NOT_SHIPPED_CONTENT = [
 	/^(?:yarn\.lock|pnpm-lock\.yaml|package-lock\.json|\.yarnrc\.yml)$/,
 ];
 
+/** The manifest and the lock file of a crate or a Cargo workspace. */
+const CARGO_FILE = /(?:^|\/)Cargo\.(?:toml|lock)$/;
+
 /** Files npm puts in every tarball, whatever `files` says. */
 const ALWAYS_SHIPPED = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i;
 
@@ -166,6 +169,12 @@ export function manifestChanges(before: string | null, after: string | null): st
  * - A file `npm pack` ships (not matched by `.npmignore`), or a build input
  *   under `src/`, other than Markdown, specs and test data
  * - In `package.json`, the fields in {@link PACKAGE_FIELDS}
+ * - What a native binary is built from: `Cargo.toml`, `Cargo.lock`, and the
+ *   `src/` and `build.rs` of a crate (a directory with a `Cargo.toml`).
+ *   `tests/`, `benches/` and `examples/` do not go into the binary
+ *
+ * The crates count inside a public package, and also outside `packages/`: a
+ * Cargo workspace next to the packages holds what one of them ships.
  *
  * A carrier is a first-parent commit of the branch that brought in a change
  * still present in the cumulative diff, so its date is when the change landed
@@ -283,10 +292,20 @@ function countedChanges(
 	to: string,
 ): Set<string> {
 	const keys = new Set<string>();
-	const scope = packages.some(({ root }) => root === '') ? '.' : 'packages';
-	for (const file of git.diffNames(from, to, scope)) {
+	const isCrateInput = crateInputs(git, [from, to]);
+	const wholeRepository =
+		packages.some(({ root }) => root === '') ||
+		[from, to].some((rev) => git.show(rev, 'Cargo.toml') !== null);
+	for (const file of git.diffNames(from, to, wholeRepository ? '.' : 'packages')) {
 		const pkg = packages.find(({ root }) => root === '' || file.startsWith(`${root}/`));
 		if (!pkg) {
+			if (
+				!file.startsWith('packages/') &&
+				!NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(file)) &&
+				isCrateInput(file)
+			) {
+				keys.add(file);
+			}
 			continue;
 		}
 		const prefix = pkg.root === '' ? '' : `${pkg.root}/`;
@@ -300,11 +319,39 @@ function countedChanges(
 		if (NOT_SHIPPED_CONTENT.some((pattern) => pattern.test(rel))) {
 			continue;
 		}
-		if (rel.startsWith('src/') || !pkg.ignored(rel)) {
+		if (rel.startsWith('src/') || !pkg.ignored(rel) || isCrateInput(file)) {
 			keys.add(`${prefix}${rel}`);
 		}
 	}
 	return keys;
+}
+
+/**
+ * Tells the files a native binary is built from.
+ * @param git - Read access
+ * @param revs - The revisions a `Cargo.toml` is looked for at. Both ends of a diff, so that a removed crate counts
+ * @returns A predicate that takes a path relative to the repository
+ */
+function crateInputs(git: Git, revs: readonly string[]): (file: string) => boolean {
+	const crates = new Map<string, boolean>();
+	const isCrate = (directory: string) => {
+		const known = crates.get(directory);
+		if (known !== undefined) {
+			return known;
+		}
+		const found = revs.some((rev) => git.show(rev, `${directory}Cargo.toml`) !== null);
+		crates.set(directory, found);
+		return found;
+	};
+	return (file) => {
+		if (CARGO_FILE.test(file)) {
+			return true;
+		}
+		const directories = [...file.matchAll(/(?<=^|\/)(?:src\/|build\.rs$)/g)].map(
+			(match) => file.slice(0, match.index),
+		);
+		return directories.some((directory) => isCrate(directory));
+	};
 }
 
 /**
