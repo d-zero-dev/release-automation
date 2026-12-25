@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { pushArgs } from './git.js';
+import { hideTagsEnv, pushArgs } from './git.js';
 
 describe('pushArgs', () => {
 	test('clears the header actions/checkout leaves, so the token of the URL is the credential', () => {
@@ -19,5 +19,29 @@ describe('pushArgs', () => {
 		expect(args.indexOf('http.https://github.com/.extraheader=')).toBeLessThan(
 			args.indexOf('push'),
 		);
+	});
+});
+
+describe('hideTagsEnv', () => {
+	test('excludes exactly the tags from the decorations, each as a full ref name', () => {
+		expect(hideTagsEnv(['v5.5.1', 'v5.5.2'])).toEqual({
+			GIT_CONFIG_COUNT: '2',
+			GIT_CONFIG_KEY_0: 'log.excludeDecoration',
+			GIT_CONFIG_VALUE_0: 'refs/tags/v5.5.1',
+			GIT_CONFIG_KEY_1: 'log.excludeDecoration',
+			GIT_CONFIG_VALUE_1: 'refs/tags/v5.5.2',
+		});
+	});
+
+	test('adds to the configuration the environment already passes instead of replacing it', () => {
+		expect(hideTagsEnv(['v5.5.2'], '3')).toEqual({
+			GIT_CONFIG_COUNT: '4',
+			GIT_CONFIG_KEY_3: 'log.excludeDecoration',
+			GIT_CONFIG_VALUE_3: 'refs/tags/v5.5.2',
+		});
+	});
+
+	test('sets nothing when there is no tag to hide', () => {
+		expect(hideTagsEnv([], '3')).toEqual({});
 	});
 });

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { prependRelease } from '../changelog.js';
 import { parseCommit } from '../conventional-commit.js';
 import { runShell } from '../io/exec.js';
+import { hideTagsEnv } from '../io/git.js';
 import { versionAt } from '../io/repo.js';
 import { nextVersion } from '../next-version.js';
 import { withLockfileStopText } from '../rotation.js';
@@ -41,6 +42,7 @@ export type Generated =
  * @param input.baseline - The revision of the last release
  * @param input.promote - The stage a person asked for
  * @param input.now - The date written into the changelog
+ * @param input.mergedInTags - The tags the changelog of Lerna fixed mode must not start at (the function of the same name finds them)
  * @returns The version, or why there is none
  * @example
  * generateRelease({ git, mode: 'lerna-fixed', line, lines, baseline: 'origin/main', promote: null, now: new Date() });
@@ -53,6 +55,7 @@ export function generateRelease(input: {
 	readonly baseline: string;
 	readonly promote: Promotion | null;
 	readonly now: Date;
+	readonly mergedInTags?: readonly string[];
 }): Generated {
 	const { git, mode, line } = input;
 	const cwd = git.cwd;
@@ -104,6 +107,7 @@ export function generateRelease(input: {
 		runShell(
 			`yarn lerna version ${next.version} --conventional-commits --exact --no-git-tag-version --no-push --yes${prerelease}`,
 			cwd,
+			hideTagsEnv(input.mergedInTags ?? [], process.env['GIT_CONFIG_COUNT']),
 		);
 		// Lerna exits with 0 when it finds no changed package. Going on would tag a
 		// version that no package has.
