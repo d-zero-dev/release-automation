@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 (2026-12-25)
+
+- fix: start the changelog at the last release of the line (40b6719)
+
 ## 0.2.2 (2026-12-24)
 
 - fix: count the settings files that a package ships (c6799ac)

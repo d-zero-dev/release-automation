@@ -1,6 +1,6 @@
 {
 	"name": "@d-zero/release-automation",
-	"version": "0.2.2",
+	"version": "0.2.3",
 	"description": "Release lines, Release PRs, nightly gates and publishing for D-ZERO repositories",
 	"author": "D-ZERO",
 	"license": "MIT",
@@ -68,8 +68,8 @@
 		"@types/node": "26.6.12",
 		"husky": "9.1.7",
 		"npm-run-all2": "9.1.0",
-		"oxfmt": "0.83.0",
-		"oxlint": "1.98.0",
+		"oxfmt": "0.84.0",
+		"oxlint": "1.99.0",
 		"oxlint-tsgolint": "7.1.2000",
 		"textlint": "16.2.0",
 		"typescript": "7.1.2",

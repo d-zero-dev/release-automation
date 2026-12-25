@@ -54,10 +54,19 @@ export function run(
  * Runs a program with its output passed through, for long commands such as a publish.
  * @param command - A shell command line
  * @param cwd - The working directory
+ * @param env - Variables added to the environment
  * @throws {Error} When the command exits with a non-zero code
  * @example
  * runShell('yarn build', process.cwd());
  */
-export function runShell(command: string, cwd: string): void {
-	execFileSync('sh', ['-c', command], { cwd, stdio: 'inherit' });
+export function runShell(
+	command: string,
+	cwd: string,
+	env: Readonly<Record<string, string>> = {},
+): void {
+	execFileSync('sh', ['-c', command], {
+		cwd,
+		stdio: 'inherit',
+		env: { ...process.env, ...env },
+	});
 }

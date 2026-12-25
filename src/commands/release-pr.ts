@@ -16,6 +16,7 @@ import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
 import { publicPackages, publishModeAt, readLinesFile, versionAt } from '../io/repo.js';
 import { PACKAGE_VERSION } from '../io/version.js';
+import { mergedInTags } from '../merged-in-tags.js';
 import { isBlocked, isStale } from '../nightly.js';
 import { isPublishLeftOver } from '../publish-left-over.js';
 import { decideReleasePr, promotionFor } from '../release-pr-decision.js';
@@ -513,6 +514,7 @@ async function pushRelease(input: {
 		baseline: input.baseline,
 		promote: input.promote,
 		now: input.now,
+		mergedInTags: mergedInTags(git, versionAt(git, 'HEAD')),
 	});
 	if (!generated.ok) {
 		git.raw(
