@@ -2,7 +2,8 @@ import type { Promotion } from '../next-version.js';
 
 import { runShell } from '../io/exec.js';
 import { fetchPackument } from '../io/npm.js';
-import { publicPackages, publishModeAt } from '../io/repo.js';
+import { publicPackages, publishModeAt, versionAt } from '../io/repo.js';
+import { mergedInTags } from '../merged-in-tags.js';
 import { releasePrOrigin } from '../pr-checks.js';
 import { CURRENT_PUBLISH_BRANCH } from '../types.js';
 
@@ -130,6 +131,7 @@ export async function verifyReleasePrCommand(options: {
 		baseline: baselineOf(git, line, mode),
 		promote,
 		now: new Date(),
+		mergedInTags: mergedInTags(git, versionAt(git, 'HEAD')),
 	});
 	if (!generated.ok) {
 		throw new Error(`The release cannot be generated again: ${generated.reason}`);

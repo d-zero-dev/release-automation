@@ -1,6 +1,10 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, test } from 'vitest';
 
-import { redact, run } from './exec.js';
+import { redact, run, runShell } from './exec.js';
 
 describe('redact', () => {
 	test('hides the token in a remote URL', () => {
@@ -31,5 +35,19 @@ describe('run', () => {
 		}
 		expect(message).toContain('x-access-token:***@');
 		expect(message).not.toContain('ghs_secret');
+	});
+});
+
+describe('runShell', () => {
+	test('adds the variables to the environment of the command and keeps the rest of it', () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'ra-exec-'));
+		try {
+			runShell('echo "$RA_TEST_ADDED:${PATH:+kept}" > out.txt', dir, {
+				RA_TEST_ADDED: 'added',
+			});
+			expect(readFileSync(path.join(dir, 'out.txt'), 'utf8')).toBe('added:kept\n');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

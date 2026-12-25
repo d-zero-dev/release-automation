@@ -175,3 +175,91 @@ describe('generateRelease for the first stable release of a major', () => {
 		expect(written).toContain('"matchBaseBranches": ["v4"]');
 	});
 });
+
+describe('generateRelease on a branch another line was merged into', () => {
+	/**
+	 * @param command - The start of the command
+	 * @returns The environment each run of it got
+	 */
+	const environments = (command: string) =>
+		vi
+			.mocked(runShell)
+			.mock.calls.filter(([line]) => line.startsWith(command))
+			.map((call) => call[2]);
+
+	beforeEach(() => {
+		vi.stubEnv('GIT_CONFIG_COUNT', '');
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	test('hides the tags of the other line from lerna, which would start the changelog at the newest', () => {
+		writeFileSync(
+			path.join(dir, 'lerna.json'),
+			LERNA_JSON.replace('"5.4.2"', '"6.0.0-alpha.1"'),
+		);
+		const next = {
+			branch: 'v6',
+			role: 'next',
+			publishBranch: 'v6',
+			major: 6,
+		} as ClassifiedLine;
+		const result = generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: next,
+			lines: [LINE, next],
+			baseline: 'v6.0.0-alpha.1',
+			promote: null,
+			now: new Date('2026-12-25T00:00:00Z'),
+			mergedInTags: ['v5.5.2'],
+		});
+		expect(result).toMatchObject({ ok: true, version: '6.0.0-alpha.2' });
+		expect(environments('yarn lerna version')).toEqual([
+			{
+				GIT_CONFIG_COUNT: '1',
+				GIT_CONFIG_KEY_0: 'log.excludeDecoration',
+				GIT_CONFIG_VALUE_0: 'refs/tags/v5.5.2',
+			},
+		]);
+	});
+
+	test('keeps the git configuration the environment already passes', () => {
+		vi.stubEnv('GIT_CONFIG_COUNT', '1');
+		writeFileSync(path.join(dir, 'lerna.json'), LERNA_JSON);
+		generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: LINE,
+			lines: [LINE],
+			baseline: 'origin/main',
+			promote: null,
+			now: new Date('2026-12-25T00:00:00Z'),
+			mergedInTags: ['v5.3.9'],
+		});
+		expect(environments('yarn lerna version')).toEqual([
+			{
+				GIT_CONFIG_COUNT: '2',
+				GIT_CONFIG_KEY_1: 'log.excludeDecoration',
+				GIT_CONFIG_VALUE_1: 'refs/tags/v5.3.9',
+			},
+		]);
+	});
+
+	test('hides nothing when no other line was merged in', () => {
+		writeFileSync(path.join(dir, 'lerna.json'), LERNA_JSON);
+		generateRelease({
+			git: fakeGit(),
+			mode: 'lerna-fixed',
+			line: LINE,
+			lines: [LINE],
+			baseline: 'origin/main',
+			promote: null,
+			now: new Date('2026-12-25T00:00:00Z'),
+			mergedInTags: [],
+		});
+		expect(environments('yarn lerna version')).toEqual([{}]);
+	});
+});

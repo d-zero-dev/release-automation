@@ -66,6 +66,35 @@ export function pushArgs(token: string, repository: string, refspec: string): st
 }
 
 /**
+ * The environment that leaves tags out of the decorations of `git log`. A tool
+ * that finds versions there, as the conventional-changelog of `lerna version`
+ * does, then works as if the checkout did not have them, and no ref changes.
+ * The variables go after the configuration the environment already passes,
+ * which stays in effect.
+ * @param tags - The tags
+ * @param count - `GIT_CONFIG_COUNT` of the environment the command inherits
+ * @returns The variables
+ * @example
+ * hideTagsEnv(['v5.5.2']);
+ * // { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'log.excludeDecoration', GIT_CONFIG_VALUE_0: 'refs/tags/v5.5.2' }
+ */
+export function hideTagsEnv(
+	tags: readonly string[],
+	count?: string,
+): Record<string, string> {
+	if (tags.length === 0) {
+		return {};
+	}
+	const first = Number(count ?? 0);
+	const env: Record<string, string> = { GIT_CONFIG_COUNT: String(first + tags.length) };
+	for (const [index, tag] of tags.entries()) {
+		env[`GIT_CONFIG_KEY_${first + index}`] = 'log.excludeDecoration';
+		env[`GIT_CONFIG_VALUE_${first + index}`] = `refs/tags/${tag}`;
+	}
+	return env;
+}
+
+/**
  * @param cwd - The root of the checkout
  * @returns Git access for it
  * @example
