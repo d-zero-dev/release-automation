@@ -286,12 +286,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@d-zero/lint-staged-config@npm:6.0.0-alpha.4":
-  version: 6.0.0-alpha.4
-  resolution: "@d-zero/lint-staged-config@npm:6.0.0-alpha.4"
+"@d-zero/lint-staged-config@npm:6.0.0-alpha.5":
+  version: 6.0.0-alpha.5
+  resolution: "@d-zero/lint-staged-config@npm:6.0.0-alpha.5"
   dependencies:
-    lint-staged: "npm:17.6.3"
-  checksum: 10c0/49017938bc798dea4ae83d90c5356a74146e6a01f33b446ff9224fdea4ff2d1ef784fd5619b4c68dbcfe2d75707376cdd869004669c8ff24b8cb9658adf28d57
+    lint-staged: "npm:17.7.1"
+  checksum: 10c0/cbe977a4af28b63c8711581e45593a55f653b5cbca89274df756d1ec64a654cb3b476e4800b71c626a60533e074e5ea7247b16e874478d5bd43abc1091c6c20d
   languageName: node
   linkType: hard
 
@@ -307,7 +307,7 @@ __metadata:
   resolution: "@d-zero/release-automation@workspace:."
   dependencies:
     "@d-zero/commitlint-config": "npm:6.0.0-alpha.5"
-    "@d-zero/lint-staged-config": "npm:6.0.0-alpha.4"
+    "@d-zero/lint-staged-config": "npm:6.0.0-alpha.5"
     "@d-zero/oxlint-config": "npm:6.0.0-alpha.3"
     "@d-zero/textlint-config": "npm:6.0.0-alpha.4"
     "@d-zero/tsconfig": "npm:2.0.1"
@@ -3056,9 +3056,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lint-staged@npm:17.6.3":
-  version: 17.6.3
-  resolution: "lint-staged@npm:17.6.3"
+"lint-staged@npm:17.7.1":
+  version: 17.7.1
+  resolution: "lint-staged@npm:17.7.1"
   dependencies:
     picomatch: "npm:^4.0.7"
     string-argv: "npm:^0.4.0"
@@ -3069,7 +3069,7 @@ __metadata:
       optional: true
   bin:
     lint-staged: bin/lint-staged.js
-  checksum: 10c0/0e80bedea1aa080fbf57eaf82541201a1f181467fccf047f12b7245c082ac47bcc565adac9839f4fb3b0f19e0313b3b635b9cebbf83bd0ad74d7d58910ac020b
+  checksum: 10c0/a4bfb09642cdd77e2e3938fefc2664a94bb326887b158426fbc00dd5ec482257bd448e838ef5682c294b3aa40af021be90fdaa362df3053d85ef5e5c5944f377
   languageName: node
   linkType: hard
 
