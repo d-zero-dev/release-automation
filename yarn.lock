@@ -924,14 +924,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@textlint/ast-node-types@npm:16.2.0, @textlint/ast-node-types@npm:^16.1.2":
+"@textlint/ast-node-types@npm:16.2.0":
   version: 16.2.0
   resolution: "@textlint/ast-node-types@npm:16.2.0"
   checksum: 10c0/5bcd34b57eedbaed122fbe864296421519729fd4c6e025197bb67543381a16f7d24344d4efd6848cda860923dced4ac7a257b1e1111bf0507811470231a18459
   languageName: node
   linkType: hard
 
-"@textlint/ast-node-types@npm:16.2.1":
+"@textlint/ast-node-types@npm:16.2.1, @textlint/ast-node-types@npm:^16.1.2":
   version: 16.2.1
   resolution: "@textlint/ast-node-types@npm:16.2.1"
   checksum: 10c0/37c6a528a577e4675efbc1846d012155b1570e41e12ef556545c91960934a80e45696960fc6bf99935fe84dbe473c94d18282243a8d82a94ae38ce1456ea05e7
@@ -1136,14 +1136,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@textlint/module-interop@npm:16.2.0, @textlint/module-interop@npm:^16.1.2":
+"@textlint/module-interop@npm:16.2.0":
   version: 16.2.0
   resolution: "@textlint/module-interop@npm:16.2.0"
   checksum: 10c0/6aa148fb7b27e0c490dcb1b67cb6eb13032cfc8e64cbe4e6f71af1db550a4b156982deefa45fa146ccedd335c9c3b4ca90246e09cffa07031d28ea2772035af5
   languageName: node
   linkType: hard
 
-"@textlint/module-interop@npm:16.2.1":
+"@textlint/module-interop@npm:16.2.1, @textlint/module-interop@npm:^16.1.2":
   version: 16.2.1
   resolution: "@textlint/module-interop@npm:16.2.1"
   checksum: 10c0/56ae8f0059226fb105731a4876d61a6f82e07432c511e2d356cf63cd64f4897f505cd98c1cbf9029fd18d2d9a3b8b37ce02d7d995061984e8c0b512d2a51a497
@@ -1868,9 +1868,9 @@ __metadata:
   linkType: hard
 
 "chardet@npm:^2.1.1":
-  version: 2.2.1
-  resolution: "chardet@npm:2.2.1"
-  checksum: 10c0/a359abc7289dc21b9a22746da976ce571046f619c75afcefdff5f70511d9febb26dea02d6787f59232333300ff431da58e3be5dd4154d197aa022628d55a8cfb
+  version: 2.2.2
+  resolution: "chardet@npm:2.2.2"
+  checksum: 10c0/282cfa87df2000978503f54db57d9f74ce5d0eb6d1484f1c55d6028f516f890719d324dd13225ef0e72636fea7098ed630b0da0eac7a7fb800e3fd3f85d4cbd9
   languageName: node
   linkType: hard
 
@@ -4225,9 +4225,9 @@ __metadata:
   linkType: hard
 
 "tar@npm:^8.0.2":
-  version: 8.1.12
-  resolution: "tar@npm:8.1.12"
-  checksum: 10c0/1468caaa2414da3e98290f83872dc4c45823a0c930a8509938ef5a836e43f2f267488ad319f5dc641615c555b93970fc77ad6dd23710d92238e1df0bf011febf
+  version: 8.2.1
+  resolution: "tar@npm:8.2.1"
+  checksum: 10c0/05d4f131464f5c969c9112a1a659b229196fe0db67ca718eba94b240270654edc1b634ad2d4ba3c2cb82b18edee924f2db1e51675f411fe9549deee98f7b601a
   languageName: node
   linkType: hard
 
