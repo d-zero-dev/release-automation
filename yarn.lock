@@ -314,12 +314,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@d-zero/lint-staged-config@npm:6.0.0-alpha.5":
-  version: 6.0.0-alpha.5
-  resolution: "@d-zero/lint-staged-config@npm:6.0.0-alpha.5"
+"@d-zero/lint-staged-config@npm:6.0.0-alpha.6":
+  version: 6.0.0-alpha.6
+  resolution: "@d-zero/lint-staged-config@npm:6.0.0-alpha.6"
   dependencies:
     lint-staged: "npm:17.7.1"
-  checksum: 10c0/cbe977a4af28b63c8711581e45593a55f653b5cbca89274df756d1ec64a654cb3b476e4800b71c626a60533e074e5ea7247b16e874478d5bd43abc1091c6c20d
+  checksum: 10c0/265b6c9233597a06397dba2e00e971a029a7ec0149891b0ec968516c2afc5599b326b74a4c9d96aa6023bb20a8b090e96dc9c538d68367fd9c9a958dbecebf9f
   languageName: node
   linkType: hard
 
@@ -335,7 +335,7 @@ __metadata:
   resolution: "@d-zero/release-automation@workspace:."
   dependencies:
     "@d-zero/commitlint-config": "npm:6.0.0-alpha.6"
-    "@d-zero/lint-staged-config": "npm:6.0.0-alpha.5"
+    "@d-zero/lint-staged-config": "npm:6.0.0-alpha.6"
     "@d-zero/oxlint-config": "npm:6.0.0-alpha.3"
     "@d-zero/textlint-config": "npm:6.0.0-alpha.6"
     "@d-zero/tsconfig": "npm:2.0.1"
